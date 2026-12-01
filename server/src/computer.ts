@@ -96,9 +96,9 @@ export function ensureComputer(userId: string): Promise<string> {
     const r = rowFor(userId);
     try {
       if (!env.orgoKey && env.localDesktopEnabled) {
-        setStatus(userId, 'starting');
+        if (r.status !== 'running') setStatus(userId, 'starting');
         await ensureLocalDistro();
-        setStatus(userId, 'running', { error: null });
+        if (r.status !== 'running') setStatus(userId, 'running', { error: null });
         return `local:${userId}`;
       }
       if (!r.orgo_id) {
