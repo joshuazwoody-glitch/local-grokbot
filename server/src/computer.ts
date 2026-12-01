@@ -52,7 +52,15 @@ function setStatus(userId: string, status: ComputerState['status'], extra: { org
 export function computerState(userId: string): ComputerState {
   const r = rowFor(userId);
   const screens = (db.prepare('SELECT bot_id, screen_id FROM screens WHERE user_id=?').all(userId) as any[]).map((s) => ({ botId: s.bot_id, screenId: s.screen_id }));
-  return { status: r.status, orgoId: r.orgo_id, error: r.error, screens, desktopAvailable: Boolean(env.orgoKey) };
+  return {
+    status: r.status,
+    orgoId: r.orgo_id,
+    error: r.error,
+    screens,
+    desktopAvailable: Boolean(env.orgoKey),
+    appsAvailable: Boolean(env.composioKey),
+    voiceAvailable: env.modelProvider === 'xai' && Boolean(env.xaiKey),
+  };
 }
 
 let workspaceId = env.orgoWorkspaceId;
