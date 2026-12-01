@@ -48,7 +48,7 @@ export function ComputerViewer() {
         const response = await fetch(`/api/bots/${encodeURIComponent(bot.id)}/local-screen`, { credentials: 'include' });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? 'Could not reach this Bot’s browser');
-        if (alive) { setLocalScreen(data); setLocalError(null); if (data.url && localUrl === 'https://www.google.com') setLocalUrl(data.url); }
+        if (alive) { setLocalScreen(data); setLocalError(null); }
       } catch (e) { if (alive) setLocalError((e as Error).message); }
     };
     void load();
