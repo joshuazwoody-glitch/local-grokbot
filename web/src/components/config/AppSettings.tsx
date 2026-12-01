@@ -160,6 +160,9 @@ const screenLabel = (id: string) => (id === 'default' ? 'Main screen' : `Screen 
 function ComputerSection() {
   const computer = useStore((s) => s.computer);
   const bots = useStore((s) => s.bots);
+  const selectBot = useStore((s) => s.selectBot);
+  const setStore = useStore((s) => s.set);
+  const localOnly = computer?.desktopAvailable === false;
   const [details, setDetails] = useState<ComputerDetails | null>(null);
   const [busy, setBusy] = useState<'wake' | 'sleep' | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -179,7 +182,23 @@ function ComputerSection() {
 
   return (
     <>
-      <PageHead title="Computer" sub="Your Bots share one cloud computer. Each Bot works on its own screen." />
+      <PageHead title="Computer" sub={localOnly ? "Each Bot has its own persistent Chrome profile and browser workspace on this PC." : "Your Bots share one cloud computer. Each Bot works on its own screen."} />
+      {localOnly ? (
+        <section className="cfg-section">
+          <div className="cfg-section__label">Your Bots’ browser workspaces</div>
+          <div className="cfg-card">
+            {bots.map((bot) => (
+              <div key={bot.id} className="cfg-row">
+                <BotAvatarFor bot={bot} size={28} />
+                <div className="cfg-row__text"><div className="cfg-row__title">{bot.name}</div><div className="cfg-row__sub">Private Chrome profile · saved between sessions</div></div>
+                <button type="button" className="cfg-btn cfg-btn--primary" onClick={() => { selectBot(bot.id); setStore({ viewerOpen: true }); }}>Open browser</button>
+              </div>
+            ))}
+          </div>
+          <div className="cfg-field__hint">These are separate browser profiles and files, not separate Windows accounts or isolated virtual machines. Full Linux desktops are still a separate feature.</div>
+        </section>
+      ) : (
+        <>
       <section className="cfg-section">
         <div className="cfg-card">
           <div className="cfg-row">
@@ -230,6 +249,8 @@ function ComputerSection() {
         </div>
         <div className="cfg-field__hint">Reset closes every window on that Bot’s screen, so it starts clean next time. Up to 4 Bots can have a screen at once.</div>
       </section>
+        </>
+      )}
     </>
   );
 }
