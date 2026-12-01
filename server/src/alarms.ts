@@ -1,7 +1,6 @@
 import { db, now } from './db.js';
 import { newId } from './lib/ids.js';
 import { appendRow } from './store.js';
-import type { HubEvent } from './types.js';
 
 let enqueueFn: ((botId: string, turn: any) => void) | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
