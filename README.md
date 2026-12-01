@@ -38,7 +38,7 @@ Each user's Bots share one Orgo VM, with up to four separate Bot desktops active
 
 ## Windows local mode (experimental)
 
-A guided Windows setup is available on the development branch. Download the [branch ZIP](https://github.com/joshuazwoody-glitch/local-grokbot/archive/refs/heads/feature/local-windows-runtime.zip), extract it, and double-click **INSTALL LOCAL GROKBOT.bat**. See [docs/LOCAL_WINDOWS.md](docs/LOCAL_WINDOWS.md) for exact steps and limitations. This milestone runs text chat and offline composer dictation locally with Ollama and Whisper. Realtime voice calls, computer control, and connected-app integrations are not local yet.
+A guided Windows setup is available on the development branch. Download the [branch ZIP](https://github.com/joshuazwoody-glitch/local-grokbot/archive/refs/heads/feature/local-windows-runtime.zip), extract it, and double-click **INSTALL LOCAL GROKBOT.bat**. See [docs/LOCAL_WINDOWS.md](docs/LOCAL_WINDOWS.md) for exact steps and limitations. This milestone runs text chat and offline composer dictation locally with Ollama and Whisper, plus local Chrome browser navigation and page inspection. Browser clicks and text entry require approval. Full desktop control, the live computer viewer, realtime voice calls, and connected-app integrations are not local yet.
 
 ## Quick start
 
