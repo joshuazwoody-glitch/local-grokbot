@@ -42,7 +42,14 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $envPath = Join-Path $projectRoot '.env'
 if (Test-Path $envPath) {
   $content = Get-Content $envPath -Raw
-  if ($content -notmatch '(?m)^LOCAL_DESKTOP_ENABLED=') { Add-Content -Path $envPath -Value ([Environment]::NewLine + 'LOCAL_DESKTOP_ENABLED=1') }
-  if ($content -notmatch '(?m)^LOCAL_DESKTOP_DISTRO=') { Add-Content -Path $envPath -Value 'LOCAL_DESKTOP_DISTRO=Debian' }
+  if ($content -match '(?m)^LOCAL_DESKTOP_ENABLED=') { $content = [regex]::Replace($content, '(?m)^LOCAL_DESKTOP_ENABLED=.*
+Write-Host 'Bot-owned desktop runtime installed. Each Bot will receive its own Linux account, desktop session, and persistent home directory.' -ForegroundColor Green
+, 'LOCAL_DESKTOP_ENABLED=1') }
+  else { $content += [Environment]::NewLine + 'LOCAL_DESKTOP_ENABLED=1' }
+  if ($content -match '(?m)^LOCAL_DESKTOP_DISTRO=') { $content = [regex]::Replace($content, '(?m)^LOCAL_DESKTOP_DISTRO=.*
+Write-Host 'Bot-owned desktop runtime installed. Each Bot will receive its own Linux account, desktop session, and persistent home directory.' -ForegroundColor Green
+, 'LOCAL_DESKTOP_DISTRO=Debian') }
+  else { $content += [Environment]::NewLine + 'LOCAL_DESKTOP_DISTRO=Debian' }
+  [System.IO.File]::WriteAllText($envPath, $content, [System.Text.UTF8Encoding]::new($false))
 } else { throw 'The .env file is missing. Run the main Windows installer first.' }
 Write-Host 'Bot-owned desktop runtime installed. Each Bot will receive its own Linux account, desktop session, and persistent home directory.' -ForegroundColor Green
