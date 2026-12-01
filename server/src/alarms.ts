@@ -25,6 +25,13 @@ export function initAlarms(enqueue: (botId: string, turn: any) => void) {
     );
     CREATE INDEX IF NOT EXISTS alarms_due ON alarms(status, due_at);
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS alarm_outbox (
+      alarm_id TEXT PRIMARY KEY REFERENCES alarms(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      dispatched_at INTEGER
+    );
+  `);
   enqueueFn = enqueue;
   if (timer) clearInterval(timer);
   timer = setInterval(tick, 1000);
@@ -34,17 +41,37 @@ export function initAlarms(enqueue: (botId: string, turn: any) => void) {
 
 function tick() {
   if (!enqueueFn) return;
+  // Persist due alarms and their delivery jobs together. If the process exits after
+  // firing an alarm, the outbox is retried on the next tick/start instead of losing it.
   const due = db.prepare("SELECT * FROM alarms WHERE status='pending' AND due_at<=? ORDER BY due_at LIMIT 50").all(now()) as any[];
-  for (const alarm of due) {
-    const changed = db.prepare("UPDATE alarms SET status='fired',fired_at=? WHERE id=? AND status='pending'").run(now(), alarm.id);
-    if (!changed.changes) continue;
+  const fire = db.transaction((items: any[]) => {
+    for (const alarm of items) {
+      const changed = db.prepare("UPDATE alarms SET status='fired',fired_at=? WHERE id=? AND status='pending'").run(now(), alarm.id);
+      if (!changed.changes) continue;
+      db.prepare('INSERT OR IGNORE INTO alarm_outbox(alarm_id,created_at) VALUES (?,?)').run(alarm.id, now());
+      const when = new Date(alarm.due_at).toLocaleString();
+      const text = alarm.kind === 'timer' ? `Timer finished: ${alarm.label}` : `Alarm: ${alarm.label}`;
+      appendRow(alarm.bot_id, 'event', { type: 'event', event: 'alarm-fired', text, ref: alarm.id });
+    }
+  });
+  fire(due);
+
+  const pending = db.prepare(`
+    SELECT a.* FROM alarm_outbox o JOIN alarms a ON a.id=o.alarm_id
+    WHERE o.dispatched_at IS NULL ORDER BY o.created_at LIMIT 50
+  `).all() as any[];
+  for (const alarm of pending) {
     const when = new Date(alarm.due_at).toLocaleString();
     const text = alarm.kind === 'timer' ? `Timer finished: ${alarm.label}` : `Alarm: ${alarm.label}`;
-    appendRow(alarm.bot_id, 'event', { type: 'event', event: 'alarm-fired', text, ref: alarm.id });
-    enqueueFn(alarm.bot_id, {
-      type: 'system',
-      text: `[Reminder]${text}. It was scheduled for ${when}. Tell the user briefly that it is due. Do not claim an audible alarm sounded.`,
-    });
+    try {
+      enqueueFn(alarm.bot_id, {
+        type: 'system',
+        text: `[Reminder]${text}. It was scheduled for ${when}. Tell the user briefly that it is due. Do not claim an audible alarm sounded.`,
+      });
+      db.prepare('UPDATE alarm_outbox SET dispatched_at=? WHERE alarm_id=? AND dispatched_at IS NULL').run(now(), alarm.id);
+    } catch (error) {
+      console.error('[alarms] reminder dispatch failed; will retry', alarm.id, error);
+    }
   }
 }
 
@@ -56,8 +83,13 @@ export function createTimer(userId: string, botId: string, durationSeconds: numb
 }
 
 export function createAlarm(userId: string, botId: string, dueAt: string, label: string) {
+  // Require an explicit Z or numeric UTC offset; timezone-less dates parse differently
+  // across machines and would make alarms fire at surprising local times.
+  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:?\\d{2})$/i.test(dueAt)) {
+    throw new Error('Use an ISO 8601 date and time with Z or an explicit timezone offset.');
+  }
   const parsed = Date.parse(dueAt);
-  if (!Number.isFinite(parsed)) throw new Error('Use an ISO 8601 date and time, including a timezone offset.');
+  if (!Number.isFinite(parsed)) throw new Error('Use a valid ISO 8601 date and time.');
   const delta = parsed - now();
   if (delta <= 0 || delta > 24 * 60 * 60 * 1000) throw new Error('An alarm must be in the next 24 hours.');
   return create(userId, botId, 'alarm', parsed, label);
