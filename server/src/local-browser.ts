@@ -1,0 +1,203 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import WebSocket from 'ws';
+
+interface BrowserSession {
+  child: ChildProcess | null;
+  port: number;
+  profile: string;
+  websocketUrl: string;
+  targetId: string;
+}
+
+interface CdpReply {
+  id?: number;
+  result?: any;
+  error?: { message?: string; code?: number };
+  method?: string;
+  params?: any;
+}
+
+const sessions = new Map<string, Promise<BrowserSession>>();
+
+function safeId(value: string) {
+  return value.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
+}
+
+function profilePath(botId: string) {
+  const root = process.env.LOCALAPPDATA || process.env.USERPROFILE || process.cwd();
+  return path.join(root, 'LocalGrokbot', 'browser-profiles', safeId(botId));
+}
+
+async function chromeExecutable(): Promise<string> {
+  const candidates = [
+    process.env.LOCAL_GROKBOT_CHROME,
+    process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe') : undefined,
+    process.env['PROGRAMFILES(X86)'] ? path.join(process.env['PROGRAMFILES(X86)']!, 'Google', 'Chrome', 'Application', 'chrome.exe') : undefined,
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe') : undefined,
+    process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'Microsoft', 'Edge', 'Application', 'msedge.exe') : undefined,
+    process.env['PROGRAMFILES(X86)'] ? path.join(process.env['PROGRAMFILES(X86)']!, 'Microsoft', 'Edge', 'Application', 'msedge.exe') : undefined,
+  ].filter((x): x is string => !!x);
+  for (const candidate of candidates) {
+    try { await fs.access(candidate); return candidate; } catch { /* try next */ }
+  }
+  if (process.platform !== 'win32') {
+    for (const candidate of ['google-chrome', 'chromium', 'chromium-browser', 'microsoft-edge']) {
+      const { execFileSync } = await import('node:child_process');
+      try { return execFileSync('which', [candidate], { encoding: 'utf8' }).trim(); } catch { /* try next */ }
+    }
+  }
+  throw new Error('Google Chrome is not installed. Run INSTALL LOCAL GROKBOT.bat again, or install Chrome.');
+}
+
+async function endpoint(port: number) {
+  const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1500) });
+  if (!response.ok) throw new Error(`Chrome DevTools returned HTTP ${response.status}`);
+  const targets = await response.json() as any[];
+  const page = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+  if (!page) throw new Error('Chrome started but no controllable page is available.');
+  return page as { id: string; webSocketDebuggerUrl: string };
+}
+
+async function launch(botId: string): Promise<BrowserSession> {
+  const profile = profilePath(botId);
+  await fs.mkdir(profile, { recursive: true });
+  const activePortFile = path.join(profile, 'DevToolsActivePort');
+
+  // Reuse a browser left running after a server restart.
+  try {
+    const lines = (await fs.readFile(activePortFile, 'utf8')).trim().split(/\r?\n/);
+    const port = Number(lines[0]);
+    if (port > 0) {
+      const page = await endpoint(port);
+      return { child: null, port, profile, websocketUrl: page.webSocketDebuggerUrl, targetId: page.id };
+    }
+  } catch { /* stale or absent endpoint; start Chrome below */ }
+
+  const executable = await chromeExecutable();
+  try { await fs.rm(activePortFile, { force: true }); } catch { /* */ }
+  const child = spawn(executable, [
+    '--remote-debugging-port=0',
+    '--remote-debugging-address=127.0.0.1',
+    '--remote-allow-origins=*',
+    `--user-data-dir=${profile}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-extensions',
+    '--start-maximized',
+    'about:blank',
+  ], { stdio: 'ignore', windowsHide: false });
+
+  const started = Date.now();
+  let lastError = '';
+  while (Date.now() - started < 30_000) {
+    if (child.exitCode !== null) throw new Error(`Chrome exited during startup (code ${child.exitCode}).`);
+    try {
+      const lines = (await fs.readFile(activePortFile, 'utf8')).trim().split(/\r?\n/);
+      const port = Number(lines[0]);
+      if (port > 0) {
+        const page = await endpoint(port);
+        return { child, port, profile, websocketUrl: page.webSocketDebuggerUrl, targetId: page.id };
+      }
+    } catch (e: any) { lastError = String(e?.message ?? e); }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  try { child.kill(); } catch { /* */ }
+  throw new Error(`Chrome did not expose its local control endpoint within 30 seconds. ${lastError}`);
+}
+
+async function sessionFor(botId: string): Promise<BrowserSession> {
+  let pending = sessions.get(botId);
+  if (!pending) {
+    pending = launch(botId);
+    sessions.set(botId, pending);
+    pending.catch(() => { if (sessions.get(botId) === pending) sessions.delete(botId); });
+  }
+  return pending;
+}
+
+async function cdp<T = any>(session: BrowserSession, method: string, params: Record<string, unknown> = {}): Promise<T> {
+  const socket = new WebSocket(session.websocketUrl, { handshakeTimeout: 10_000 });
+  await new Promise<void>((resolve, reject) => {
+    socket.once('open', resolve);
+    socket.once('error', reject);
+  });
+  try {
+    const result = await new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`Chrome command timed out: ${method}`)), 15_000);
+      const onMessage = (data: WebSocket.RawData) => {
+        let message: CdpReply;
+        try { message = JSON.parse(data.toString()); } catch { return; }
+        if (message.id !== 1) return;
+        clearTimeout(timer);
+        socket.off('message', onMessage);
+        if (message.error) reject(new Error(message.error.message ?? `Chrome command failed: ${method}`));
+        else resolve(message.result as T);
+      };
+      socket.on('message', onMessage);
+      socket.send(JSON.stringify({ id: 1, method, params }), (error) => {
+        if (error) { clearTimeout(timer); socket.off('message', onMessage); reject(error); }
+      });
+    });
+    return result;
+  } finally {
+    socket.close();
+  }
+}
+
+function safePageUrl(value: string) {
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error('Enter a complete website address beginning with https:// or http://.'); }
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('For safety, the local browser only opens HTTP and HTTPS websites.');
+  return url.toString();
+}
+
+async function evaluate<T>(session: BrowserSession, expression: string): Promise<T> {
+  const response = await cdp<any>(session, 'Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (response.exceptionDetails) throw new Error(response.exceptionDetails.text ?? 'Browser page evaluation failed.');
+  return response.result?.value as T;
+}
+
+export async function browserNavigate(botId: string, address: string) {
+  const url = safePageUrl(address);
+  const session = await sessionFor(botId);
+  await cdp(session, 'Page.enable');
+  await cdp(session, 'Page.navigate', { url });
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const page = await evaluate<{ title: string; url: string }>(session, '({title:document.title,url:location.href})');
+  return { ...page, screenshot: await browserScreenshot(botId) };
+}
+
+export async function browserRead(botId: string) {
+  const session = await sessionFor(botId);
+  return evaluate<{ title: string; url: string; text: string }>(
+    session,
+    '({title:document.title,url:location.href,text:(document.body?.innerText||"").slice(0,18000)})',
+  );
+}
+
+export async function browserScreenshot(botId: string) {
+  const session = await sessionFor(botId);
+  const result = await cdp<{ data: string }>(session, 'Page.captureScreenshot', { format: 'jpeg', quality: 65, captureBeyondViewport: false });
+  return result.data;
+}
+
+export async function browserClick(botId: string, selector: string) {
+  const session = await sessionFor(botId);
+  const encoded = JSON.stringify(selector);
+  return evaluate<{ ok: boolean; detail: string }>(
+    session,
+    `(() => { const el=document.querySelector(${encoded}); if(!el) return {ok:false,detail:"No element matches that CSS selector."}; el.scrollIntoView({block:"center"}); el.click(); return {ok:true,detail:"Clicked "+(el.innerText||el.getAttribute("aria-label")||el.tagName).toString().slice(0,180)}; })()`,
+  ).then((r) => { if (!r.ok) throw new Error(r.detail); return r; });
+}
+
+export async function browserType(botId: string, selector: string, text: string) {
+  const session = await sessionFor(botId);
+  const encodedSelector = JSON.stringify(selector);
+  const encodedText = JSON.stringify(text);
+  return evaluate<{ ok: boolean; detail: string }>(
+    session,
+    `(() => { const el=document.querySelector(${encodedSelector}); if(!el) return {ok:false,detail:"No element matches that CSS selector."}; el.focus(); if(el.isContentEditable){el.textContent=${encodedText};} else {const p=el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype; const d=Object.getOwnPropertyDescriptor(p,"value"); if(!d?.set) return {ok:false,detail:"That element is not a text input."}; d.set.call(el,${encodedText});} el.dispatchEvent(new Event("input",{bubbles:true})); el.dispatchEvent(new Event("change",{bubbles:true})); return {ok:true,detail:"Entered text into the selected field."}; })()`,
+  ).then((r) => { if (!r.ok) throw new Error(r.detail); return r; });
+}
