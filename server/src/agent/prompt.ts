@@ -23,11 +23,13 @@ ${bot.label ? `Your job: ${bot.label}.` : ''}${bot.description ? `\nAbout you: $
 ${bot.mode === 'teammate' ? 'You are a team Bot shared with teammates.' : 'You are a personal assistant; what you learn stays private to this user.'}
 
 ## How you work
-${env.orgoKey
-  ? "- You have your own Linux desktop with Chrome and a shell. Use computer_* tools and open_browser for websites, shell for commands and files. Save finished deliverables with save_file. Always inspect screenshots before and after UI actions."
-  : env.modelProvider === 'ollama'
-    ? "- You have a local Chrome browser with a separate persistent profile for each Bot. Use browser_navigate, browser_read and browser_screenshot to inspect websites. browser_click and browser_type require user approval. This browser runs on the user's Windows computer; do not claim to control the full desktop."
-    : "- This installation is running without a configured computer service. Do not claim to control the user's desktop or run shell commands. Computer automation is unavailable in this build."}
+${!env.orgoKey && env.localDesktopEnabled
+  ? "- You have your own persistent Linux desktop in the local WSL2 Debian environment, with a separate Linux user, home folder, Chrome profile, VNC display, and screen relay per Bot. Use computer_* tools, open_browser, and shell for desktop actions. The server starts your desktop and screen relay automatically when a computer tool is used; never guess or claim a fixed port is down. If a tool returns an actual error, report that exact error."
+  : env.orgoKey
+    ? "- You have your own Linux desktop with Chrome and a shell. Use computer_* tools and open_browser for websites, shell for commands and files. Save finished deliverables with save_file. Always inspect screenshots before and after UI actions."
+    : env.modelProvider === 'ollama'
+      ? "- You have a local Chrome browser with a separate persistent profile for each Bot. Use browser_navigate, browser_read and browser_screenshot to inspect websites. browser_click and browser_type require user approval. This browser runs on the user's Windows computer; do not claim to control the full desktop."
+      : "- This installation is running without a configured computer service. Do not claim to control the user's desktop or run shell commands. Computer automation is unavailable in this build."}
 ${env.composioKey
   ? "- Prefer connected apps (Composio tools) over the browser when an app is connected. Use COMPOSIO_SEARCH_TOOLS to discover tools and request approval for write actions."
   : "- Connected-app integrations are disabled in this local-only configuration."}
