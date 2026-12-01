@@ -349,7 +349,10 @@ async function callChatCompletions(ctx: ToolCtx, provider: ReturnType<typeof get
   let msgSeq: number | null = null;
   let text = '';
   let lastFlush = 0;
-  const toolCalls = new Map<number, { id: string; name: string; arguments: string }>();
+  // Gemini 3+ sends a required thought signature in
+  // tool_calls[].extra_content.google.thought_signature. Preserve it verbatim
+  // through our Responses-style history so it can be replayed on the next call.
+  const toolCalls = new Map<number, { id: string; name: string; arguments: string; extra_content?: any }>();
   const flush = (streaming: boolean) => {
     const b: MessageBody = { type: 'message', role: 'assistant', text, streaming };
     if (msgSeq === null) msgSeq = appendRow(botId, 'message', b).seq;
@@ -369,6 +372,7 @@ async function callChatCompletions(ctx: ToolCtx, provider: ReturnType<typeof get
       if (tc.id) cur.id = tc.id;
       if (tc.function?.name) cur.name += tc.function.name;
       if (tc.function?.arguments) cur.arguments += tc.function.arguments;
+      if (tc.extra_content) cur.extra_content = { ...(cur.extra_content ?? {}), ...tc.extra_content };
       toolCalls.set(index, cur);
     }
     if (chunk.usage) usage = chunk.usage;
@@ -377,7 +381,13 @@ async function callChatCompletions(ctx: ToolCtx, provider: ReturnType<typeof get
   const output: any[] = [];
   if (text) output.push({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] });
   for (const tc of [...toolCalls.values()]) {
-    if (tc.name) output.push({ type: 'function_call', call_id: tc.id || newId('call'), name: tc.name, arguments: tc.arguments || '{}' });
+    if (tc.name) output.push({
+      type: 'function_call',
+      call_id: tc.id || newId('call'),
+      name: tc.name,
+      arguments: tc.arguments || '{}',
+      ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
+    });
   }
   if (usage?.prompt_tokens) noteUsage(botId, usage.prompt_tokens, historyLength);
   return { output };
@@ -406,7 +416,12 @@ function responsesInputToChat(input: any[]): any[] {
     }
     if (item?.type === 'function_call') {
       const prev = messages[messages.length - 1];
-      const toolCall = { id: item.call_id, type: 'function', function: { name: item.name, arguments: item.arguments ?? '{}' } };
+      const toolCall = {
+        id: item.call_id,
+        type: 'function',
+        function: { name: item.name, arguments: item.arguments ?? '{}' },
+        ...(item.extra_content ? { extra_content: item.extra_content } : {}),
+      };
       if (prev?.role === 'assistant' && prev.content === null && Array.isArray(prev.tool_calls)) prev.tool_calls.push(toolCall);
       else messages.push({ role: 'assistant', content: null, tool_calls: [toolCall] });
       continue;
