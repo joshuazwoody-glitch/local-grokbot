@@ -206,6 +206,10 @@ npm run build
 Assert-NativeSuccess "App build"
 
 Write-Host ""
+Write-Host "Installing the Bot-owned Linux desktop runtime..."
+& (Join-Path $PSScriptRoot "setup-bot-pcs.ps1")
+if ($LASTEXITCODE -ne 0) { throw "Bot desktop installation failed." }
+
 Write-Host "Setup complete. Double-click START LOCAL GROKBOT.bat to launch the app." -ForegroundColor Green
 Write-Host "The app opens at http://localhost:8787."
-Write-Host "This milestone supports local text chat and offline composer dictation. Realtime voice calls, computer control, and connected apps are not local yet."
+Write-Host "Each Bot now receives a persistent Linux desktop session, private home directory, Chromium browser, and watch/take-control screen."
