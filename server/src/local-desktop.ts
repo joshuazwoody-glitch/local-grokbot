@@ -156,9 +156,9 @@ export async function localDesktopDrag(botId: string, startX: number, startY: nu
 export async function localDesktopShell(botId: string, command: string, timeoutSeconds = 120) {
   if (!command.trim()) throw new Error('Command cannot be empty.');
   const timeout = Math.max(1, Math.min(290, Math.trunc(timeoutSeconds)));
-  const wrapped = `set +e; ( ${command}\n ); __lg_status=$?; printf '\\n__LOCAL_GROKBOT_EXIT__=%s\\n' "$__lg_status"; exit 0`;
-  const output = await asBot(botId, `${wrapped} 2>&1`, (timeout + 5) * 1000);
-  const match = output.match(/\\n__LOCAL_GROKBOT_EXIT__=(\\d+)\\s*$/);
+  const wrapped = `set +e; ( ${command} ) 2>&1; __lg_status=$?; printf '\\n__LOCAL_GROKBOT_EXIT__=%s\\n' "$__lg_status"; exit 0`;
+  const output = await asBot(botId, wrapped, (timeout + 5) * 1000);
+  const match = output.match(/\n__LOCAL_GROKBOT_EXIT__=(\d+)\s*$/);
   return { exit_code: match ? Number(match[1]) : 0, output: (match ? output.slice(0, match.index) : output).slice(-20_000) };
 }
 
