@@ -15,7 +15,8 @@ $hostName = Read-EnvValue "HOST" "127.0.0.1"
 if ($hostName -notin @("127.0.0.1", "localhost", "::1")) { throw "For safety, the local launcher only supports a loopback HOST. Set HOST=127.0.0.1 in .env." }
 $port = [int](Read-EnvValue "PORT" "8787")
 if ($port -lt 1 -or $port -gt 65535) { throw "Invalid PORT in .env." }
-$baseUrl = "http://127.0.0.1:$port"
+$connectHost = if ($hostName -eq "::1") { "[::1]" } elseif ($hostName -eq "localhost") { "localhost" } else { "127.0.0.1" }
+$baseUrl = "http://${connectHost}:$port"
 $model = Read-EnvValue "OLLAMA_MODEL" "qwen3:4b"
 
 if (-not (Get-Command "ollama" -ErrorAction SilentlyContinue)) { throw "Ollama is not installed. Run INSTALL LOCAL GROKBOT.bat first." }
