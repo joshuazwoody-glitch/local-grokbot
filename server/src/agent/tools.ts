@@ -559,7 +559,7 @@ export function policyFor(userId: string, toolName: string, args: any): { decisi
   // desktop or execute arbitrary commands must use the same per-user approval policy
   // as browser clicks and text entry.
   const approvalRequired = new Set([
-    'browser_click', 'browser_type',
+    'browser_navigate', 'browser_click', 'browser_type', 'open_browser',
     'computer_click', 'computer_type', 'computer_key', 'computer_scroll', 'computer_drag',
     'shell', 'save_file',
   ]);
