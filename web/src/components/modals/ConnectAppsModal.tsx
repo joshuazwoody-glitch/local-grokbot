@@ -92,9 +92,9 @@ export function ConnectAppsModal() {
   const setModal = useStore((s) => s.setModal);
   const connectionsVersion = useStore((s) => s.connectionsVersion);
   const primary = useStore((s) => s.bots.find((b) => b.isPrimary));
-  const close = useCallback(() => setModal(null), [setModal]);
+  const close = useCallback(() => { window.history.replaceState(null, '', window.location.pathname); setModal(null); }, [setModal]);
   const [view, setView] = useState<View>({ kind: 'all' });
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('connect') ?? '');
   const [debounced, setDebounced] = useState('');
   const [data, setData] = useState<AppsResponse | null>(null);
   const [connectedApps, setConnectedApps] = useState<Toolkit[]>([]);
