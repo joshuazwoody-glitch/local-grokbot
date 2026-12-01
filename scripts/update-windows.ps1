@@ -73,6 +73,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "The updated app build failed (exit $LASTEXITCODE)." }
   } finally { Pop-Location }
 
+  Write-Host 'Installing or updating the Bot-owned WSL2 desktop runtime...'
+  & (Join-Path $ProjectRoot 'scripts/setup-bot-pcs.ps1')
+  if ($LASTEXITCODE -ne 0) { throw 'Bot-owned desktop setup failed.' }
+
   $stateDir = Split-Path -Parent $StatePath
   New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
   @{ commit=$LatestCommit; updatedAt=(Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content -Encoding utf8 $StatePath
