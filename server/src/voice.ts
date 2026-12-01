@@ -22,7 +22,7 @@ export const voiceApi = new Hono<AuthVars>();
 // Local dictation remains available with Ollama; realtime voice and xAI voice previews do not.
 voiceApi.use('*', async (c, next) => {
   const pathname = new URL(c.req.url).pathname;
-  if (env.modelProvider === 'ollama' && !pathname.endsWith('/stt')) {
+  if (env.modelProvider === 'ollama' && !pathname.endsWith('/stt') && !pathname.endsWith('/options')) {
     return c.json({ error: 'Realtime voice is not available in local mode yet. Composer dictation is available.' }, 501);
   }
   await next();
@@ -42,7 +42,7 @@ async function transcribeLocally(file: File, language: string): Promise<string> 
     const lang = language === 'auto' ? 'auto' : language.split('-')[0].toLowerCase();
     const stdout = await new Promise<string>((resolve, reject) => {
       execFile(python, [script, input, lang], {
-        timeout: 150_000,
+        timeout: 300_000,
         maxBuffer: 1_000_000,
         windowsHide: true,
         env: { ...process.env, WHISPER_MODEL: process.env.WHISPER_MODEL || 'base' },
@@ -277,7 +277,7 @@ const fmtDuration = (ms: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 };
 
-voiceApi.get('/options', async (c) => c.json({ voices: await listVoices(), languages: LANGUAGES, speeds: SPEEDS }));
+voiceApi.get('/options', async (c) => c.json({ voices: env.modelProvider === 'ollama' ? FALLBACK_VOICES : await listVoices(), languages: LANGUAGES, speeds: SPEEDS }));
 
 voiceApi.post('/session', async (c) => {
   const user = c.get('user');
