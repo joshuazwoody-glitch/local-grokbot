@@ -26,6 +26,9 @@ export interface BotSettingsBundle {
 
 export interface LibraryListing { status: 'ok' | 'asleep' | 'error'; path: string; files: LibraryFile[]; error?: string }
 
+export type ModelProviderId = 'ollama' | 'xai' | 'gemini' | 'openrouter' | 'deepseek';
+export interface ModelProviderSettings { provider: ModelProviderId; model: string; keyConfigured: boolean; providers: { id: ModelProviderId; defaultModel: string }[] }
+
 export interface RuntimeDiagnostics {
   checkedAt: number;
   checks: { name: string; status: 'ok' | 'warning' | 'error'; detail: string }[];
@@ -42,6 +45,9 @@ export type BotPatch = Partial<Pick<Bot, 'name' | 'label' | 'description' | 'ins
 export const configApi = {
   settings: (botId: string) => req<BotSettingsBundle>('GET', `/bots/${botId}/settings`),
   diagnostics: () => req<RuntimeDiagnostics>('GET', '/diagnostics'),
+  modelProvider: () => req<ModelProviderSettings>('GET', '/model-provider'),
+  saveModelProvider: (body: { provider: ModelProviderId; model: string; apiKey?: string; clearKey?: boolean }) => req<ModelProviderSettings>('PUT', '/model-provider', body),
+  testModelProvider: () => req<{ ok: true; provider: ModelProviderId; model: string; reply: string }>('POST', '/model-provider/test'),
   updateBot: (botId: string, p: BotPatch) => req<{ bot: Bot }>('PATCH', `/bots/${botId}`, p),
   deleteBot: (botId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}`),
   makePrimary: (botId: string) => req<{ ok: true }>('POST', `/bots/${botId}/primary`),
