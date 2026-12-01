@@ -35,17 +35,38 @@ function Assert-LoopbackUrl([string]$Name, [string]$Value) {
     throw "$Name must be an http://localhost, http://127.0.0.1, or http://[::1] URL for this local-only setup."
   }
 }
+function Test-IsAdministrator {
+  $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+  $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+  return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+function Start-ElevatedSetup {
+  Write-Host "Windows needs administrator permission to enable WSL2. Approve the Windows prompt to continue..." -ForegroundColor Yellow
+  $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+  $process = Start-Process -FilePath "powershell.exe" -ArgumentList $arguments -Verb RunAs -Wait -PassThru
+  exit $process.ExitCode
+}
 $wslCommand = Get-Command "wsl.exe" -ErrorAction SilentlyContinue
 if (-not $wslCommand) {
-  throw "WSL2 is required for Bot-owned desktops. Open PowerShell as Administrator and run: wsl --install --no-launch. Restart Windows if prompted, then rerun INSTALL LOCAL GROKBOT.bat."
+  throw "This Windows installation does not provide wsl.exe. Update Windows to a supported Windows 10/11 version, then run this installer again."
 }
 $previousErrorActionPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 $wslStatusOutput = (& wsl.exe --status 2>&1 | Out-String)
 $wslStatusExitCode = $LASTEXITCODE
 $ErrorActionPreference = $previousErrorActionPreference
-if ($wslStatusExitCode -ne 0 -or $wslStatusOutput -match "Windows Subsystem for Linux is not installed") {
-  throw "WSL2 is not installed or not ready. Open PowerShell as Administrator and run: wsl --install --no-launch. Restart Windows if prompted, then rerun INSTALL LOCAL GROKBOT.bat."
+$wslReady = ($wslStatusExitCode -eq 0 -and $wslStatusOutput -notmatch "Windows Subsystem for Linux is not installed")
+if (-not $wslReady) {
+  if (-not (Test-IsAdministrator)) { Start-ElevatedSetup }
+  Write-Host "WSL2 is not installed yet. Enabling the Windows WSL components automatically..." -ForegroundColor Yellow
+  $ErrorActionPreference = "Continue"
+  & wsl.exe --install --no-launch
+  $installExitCode = $LASTEXITCODE
+  $ErrorActionPreference = $previousErrorActionPreference
+  if ($installExitCode -ne 0) {
+    throw "Windows could not enable WSL2 (exit code $installExitCode). Install pending Windows updates, restart, and run INSTALL LOCAL GROKBOT.bat again. If this repeats, check that CPU virtualization is enabled."
+  }
+  throw "Windows has enabled or is preparing WSL2. Restart your PC if requested, then double-click INSTALL LOCAL GROKBOT.bat again. Setup will resume automatically."
 }
 
 if (-not (Find-Command "winget")) { throw "Windows Package Manager (winget) is required. Update App Installer from Microsoft Store, then retry." }
