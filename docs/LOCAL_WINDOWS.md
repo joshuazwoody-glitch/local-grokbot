@@ -7,7 +7,7 @@ This branch adds a guided Windows setup for the original Orgo Teammates / Grokbo
 1. Download the branch ZIP from [your local-grokbot fork](https://github.com/joshuazwoody-glitch/local-grokbot/archive/refs/heads/feature/local-windows-runtime.zip).
 2. Extract the ZIP to a normal folder (do not run it from inside the ZIP preview).
 3. Double-click **INSTALL LOCAL GROKBOT.bat**.
-4. Wait for Node.js, Ollama, Google Chrome, Python, your configured Ollama model (Qwen 3 4B by default), the Whisper model, dependencies, and the app build to finish. First setup takes longer because it downloads the local AI models.
+4. Wait for Node.js, Ollama, Google Chrome, Python, the configured Ollama and Whisper models, dependencies, and the app build. Setup also installs Debian in WSL2 with XFCE, Chromium, TigerVNC and desktop-control tools. The first run downloads several gigabytes and can take a while.
 5. Double-click **START LOCAL GROKBOT.bat** whenever you want to use it.
 6. Double-click **STOP LOCAL GROKBOT.bat** to stop the local server.
 
@@ -25,13 +25,15 @@ The first setup needs internet to download software, dependencies, and models. O
 - The setup checks for Node.js 22.22.3+ and Ollama 0.13.3+.
 - Dependency installation uses npm 11's install-script policy. The reviewed esbuild scripts are allowed, while better-sqlite3's implicit source-build step is denied so its bundled native prebuild can be used without Visual Studio C++ Build Tools.
 - The launcher checks that Ollama is responding and that the configured model is present, starts the app in the background, waits for the local health endpoint, then opens the browser.
-- Local browser automation launches Google Chrome on this PC with a separate persistent profile for each Bot.
+- Every Bot gets its own persistent Linux desktop session in WSL2: a separate Linux account and home folder, XFCE desktop, Chromium profile, Downloads/Documents/Desktop folders, and its own screen/remote-control port.
+- The Computer viewer streams the actual Linux desktop through an authenticated noVNC relay. Watch mode is view-only; Take control enables your mouse and keyboard.
+- Bots can use their own PC too: screenshot, click, type, key presses, scrolling, dragging, and opening Chromium. Mutating Bot actions still use the existing approval policy.
 - A built-in `web_search` tool queries DuckDuckGo's public HTML search endpoint and returns up to eight linked results; this needs an internet connection but no paid search API key.
 - Bots can navigate to HTTP/HTTPS sites, inspect page text, and capture screenshots through the local Chrome DevTools connection.
 - Browser navigation, opening Chrome, clicks, and text entry pause for user approval before they run; no browser actions are silently approved by default.
 - The Bot can save approved deliverables (such as Markdown, text, CSV, or code files) locally under `%LOCALAPPDATA%\LocalGrokbot\files\<bot-id>`. Each file is limited to 2 MB; no Orgo computer or cloud Library is required.
 - The launcher reuses an already-running local instance rather than starting a duplicate server.
-- The local Computer settings page lists each Bot's separate persistent Chrome browser workspace. It is not a separate Windows/Linux desktop or an OS-level security boundary.
+- The Windows installer creates the Debian WSL2 distro and desktop packages once; Bot Linux users and their desktop/browser data are created lazily when each Bot first opens or uses its PC.
 - If an existing `.env` is present, setup validates that it selects Ollama, keeps the server on loopback, uses local app/server URLs, and has a sufficiently long session secret; it refuses unsafe or incomplete configuration rather than silently overwriting it.
 - The launcher supports the configured loopback host (`127.0.0.1`, `localhost`, or `::1`) when checking health and opening the app.
 - Server logs are written to `%LOCALAPPDATA%\LocalGrokbot\logs`.
@@ -46,9 +48,9 @@ The updater currently supports the Windows local install and follows the public 
 
 ## What is not local yet
 
-Alarms and timers are software reminders, not guaranteed audible Windows alarms. They need the local server to be running; if Windows is asleep or the server is stopped, overdue reminders are delivered after the app starts again.\n\nThis is not a complete offline clone yet. The original computer implementation still expects an Orgo Linux computer, so full desktop control and the noVNC live viewer are unavailable in this local-only profile. Local browser automation is an initial Chrome-based adapter, not full desktop control, and still needs end-to-end testing on a real Windows PC. Realtime voice calls and voice previews still use xAI and are disabled in local mode. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
+Alarms and timers are software reminders, not guaranteed audible Windows alarms. They need the local server to be running; if Windows is asleep or the server is stopped, overdue reminders are delivered after the app starts again.\n\nThe Bot PCs are separate Linux user accounts and graphical sessions inside one Debian WSL2 distribution. Each Bot has a separate home directory, desktop session, Chromium profile and files. This is a practical lightweight workspace, not one full virtual machine per Bot: all Bot sessions share the WSL2 Linux kernel and distro, so it is not a strong security boundary against a compromised kernel or root-level process. Windows host drives and Windows executable interop are disabled inside the distro by setup. The Windows PC must be awake for local desktops to run.\n\nRealtime voice calls and voice previews still use xAI and are disabled in local mode. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
 
-The next engineering milestones are real Windows browser tests, per-Bot WSL2 desktop sessions with live watch/take-over, native Windows notifications and audible alarm support, a proper signed Windows installer, and end-to-end tests. See [the Grok Bot feature-parity audit](GROK_BOT_FEATURE_PARITY.md) for the full capability gap list. Do not treat the current batch files as a standalone installer package.
+The next engineering milestones are real Windows end-to-end testing of the WSL2 desktop relay and Bot automation, native Windows notifications and audible alarm support, stronger per-Bot VM isolation, a proper signed Windows installer, and end-to-end tests. See [the Grok Bot feature-parity audit](GROK_BOT_FEATURE_PARITY.md) for the full capability gap list. Do not treat the current batch files as a standalone installer package.
 
 ## Requirements
 
