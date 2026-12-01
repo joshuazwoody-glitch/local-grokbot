@@ -2,10 +2,19 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 Write-Host ""
 Write-Host "Local Grokbot - Windows setup" -ForegroundColor Cyan
-Write-Host "This installs Node.js, Ollama, offline Whisper dictation, downloads local models, and builds the app."
+Write-Host "This installs Node.js, Ollama, Google Chrome, offline Whisper dictation, downloads local models, and builds the app."
 Write-Host "No xAI, Orgo, or Composio API keys are required for local chat."
 
 function Find-Command([string]$Name) { return [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
+function Find-Chrome {
+  $candidates = @(
+    "$env:PROGRAMFILES\Google\Chrome\Application\chrome.exe",
+    "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+    "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+  )
+  foreach ($candidate in $candidates) { if (Test-Path $candidate) { return $candidate } }
+  return $null
+}
 function Refresh-Path {
   $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
 }
@@ -31,6 +40,14 @@ if (-not (Find-Command "ollama")) {
   Refresh-Path
 }
 if (-not (Find-Command "ollama")) { throw "Ollama is not on PATH yet. Reopen Windows and run setup again." }
+
+if (-not (Find-Chrome)) {
+  Write-Host "Installing Google Chrome for local browser automation..."
+  winget install --exact --id Google.Chrome --accept-package-agreements --accept-source-agreements
+  Assert-NativeSuccess "Google Chrome installation"
+  Refresh-Path
+}
+if (-not (Find-Chrome)) { throw "Google Chrome was not found after installation. Install Chrome, then run setup again." }
 
 if (-not (Find-Command "py")) {
   Write-Host "Installing Python 3.11 for offline dictation..."
