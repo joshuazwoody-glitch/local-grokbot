@@ -555,10 +555,18 @@ export type Decision = 'allow' | 'ask' | 'block';
 const DISCOVERY_META_TOOLS = new Set(['COMPOSIO_SEARCH_TOOLS', 'COMPOSIO_GET_TOOL_SCHEMAS']);
 
 export function policyFor(userId: string, toolName: string, args: any): { decision: Decision; key: string; toolkit?: string; title: string } {
-  const localBrowserWrite = toolName === 'browser_click' || toolName === 'browser_type';
-  if (toolMap.has(toolName) && !localBrowserWrite) return { decision: 'allow', key: toolName, title: toolName };
+  // Read-only built-in tools can run immediately. Actions that change the local/remote
+  // desktop or execute arbitrary commands must use the same per-user approval policy
+  // as browser clicks and text entry.
+  const approvalRequired = new Set([
+    'browser_click', 'browser_type',
+    'computer_click', 'computer_type', 'computer_key', 'computer_scroll', 'computer_drag',
+    'shell', 'save_file',
+  ]);
+  const requiresApproval = approvalRequired.has(toolName);
+  if (toolMap.has(toolName) && !requiresApproval) return { decision: 'allow', key: toolName, title: toolName };
   if (DISCOVERY_META_TOOLS.has(toolName)) return { decision: 'allow', key: toolName, title: toolName };
-  let slugs = localBrowserWrite ? [toolName] : innerToolSlugs(toolName, args);
+  let slugs = requiresApproval ? [toolName] : innerToolSlugs(toolName, args);
   // Fail closed: a meta tool we can't see inside (or a batch we can't parse) is gated under its own name.
   if (!slugs.length) slugs = [toolName];
   let decision: Decision = 'allow';
