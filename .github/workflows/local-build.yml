@@ -1,4 +1,9 @@
 name: Local runtime build
+
+concurrency:
+  group: local-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
