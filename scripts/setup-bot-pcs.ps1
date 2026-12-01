@@ -45,8 +45,10 @@ command -v xdotool
 command -v scrot
 '@
 Write-Host 'Installing the Linux desktop, browser, and private screen relay. This may take several minutes on first setup...'
-$setupOutput = & wsl.exe -d $Distro -u root -- bash -lc $linuxSetup
+$setupLog = Join-Path $env:TEMP 'local-grokbot-wsl-setup.log'
+& wsl.exe -d $Distro -u root -- bash -lc $linuxSetup | Tee-Object -FilePath $setupLog
 if ($LASTEXITCODE -ne 0) { throw 'Linux desktop installation failed. Check the WSL output above, then rerun INSTALL LOCAL GROKBOT.bat.' }
+$setupOutput = Get-Content $setupLog -Raw
 if ($setupOutput -match 'LOCAL_GROKBOT_WSL_CONFIG_CHANGED') {
   Write-Host 'Applying the WSL security settings by restarting the Debian distro...'
   & wsl.exe --terminate $Distro 2>$null | Out-Null
