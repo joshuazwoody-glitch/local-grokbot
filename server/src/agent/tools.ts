@@ -18,6 +18,7 @@ import path from 'node:path';
 import { homedir } from 'node:os';
 import { browserClick, browserNavigate, browserRead, browserScreenshot, browserType } from '../local-browser.js';
 import { cancelAlarm, createAlarm, createTimer, listAlarms } from '../alarms.js';
+import { localDesktopClick, localDesktopDrag, localDesktopKey, localDesktopOpenBrowser, localDesktopScreenshot, localDesktopScroll, localDesktopType } from '../local-desktop.js';
 
 export interface ToolCtx {
   userId: string;
@@ -48,6 +49,16 @@ interface ToolDef {
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
 async function shot(ctx: ToolCtx, caption: string): Promise<ToolResult> {
+  if (!env.orgoKey && env.localDesktopEnabled) {
+    const s = await localDesktopScreenshot(ctx.botId);
+    return {
+      output: [
+        { type: 'input_text', text: `${caption} Screen is ${s.width}x${s.height}px.` },
+        { type: 'input_image', image_url: `data:image/jpeg;base64,${s.base64}`, detail: 'high' },
+      ],
+      summary: caption,
+    };
+  }
   const { computerId, screenId } = await screenFor(ctx.userId, ctx.botId);
   await new Promise((r) => setTimeout(r, 700));
   const s = await orgo.screenshot(computerId, screenId);
@@ -139,7 +150,8 @@ export const TOOLS: ToolDef[] = [
     activity: 'on_its_computer',
     label: 'Clicking on screen',
     impl: async (a, ctx) => {
-      await onScreen(ctx, (c, s) => orgo.click(c, s, { x: a.x, y: a.y, button: a.button ?? 'left', double: !!a.double }));
+      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopClick(ctx.botId, a.x, a.y, a.button ?? 'left', !!a.double);
+      else await onScreen(ctx, (c, s) => orgo.click(c, s, { x: a.x, y: a.y, button: a.button ?? 'left', double: !!a.double }));
       return shot(ctx, `Clicked (${a.x}, ${a.y}).`);
     },
   },
@@ -151,7 +163,8 @@ export const TOOLS: ToolDef[] = [
     label: 'Typing',
     impl: async (a, ctx) => {
       const text = String(a.text);
-      for (let i = 0; i < text.length; i += 1500) await onScreen(ctx, (c, s) => orgo.type(c, s, text.slice(i, i + 1500)));
+      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopType(ctx.botId, text);
+      else for (let i = 0; i < text.length; i += 1500) await onScreen(ctx, (c, s) => orgo.type(c, s, text.slice(i, i + 1500)));
       return shot(ctx, `Typed ${text.length} characters.`);
     },
   },
@@ -163,7 +176,8 @@ export const TOOLS: ToolDef[] = [
     label: 'Pressing keys',
     impl: async (a, ctx) => {
       const keys = String(a.keys).split('+').map((k) => (k.length === 1 ? k.toLowerCase() : k)).join('+');
-      await onScreen(ctx, (c, s) => orgo.key(c, s, keys));
+      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopKey(ctx.botId, keys);
+      else await onScreen(ctx, (c, s) => orgo.key(c, s, keys));
       return shot(ctx, `Pressed ${keys}.`);
     },
   },
@@ -174,7 +188,8 @@ export const TOOLS: ToolDef[] = [
     activity: 'on_its_computer',
     label: 'Scrolling',
     impl: async (a, ctx) => {
-      await onScreen(ctx, (c, s) => orgo.scroll(c, s, { x: a.x, y: a.y, direction: a.direction, amount: a.amount ?? 3 }));
+      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopScroll(ctx.botId, a.x, a.y, a.direction, a.amount ?? 3);
+      else await onScreen(ctx, (c, s) => orgo.scroll(c, s, { x: a.x, y: a.y, direction: a.direction, amount: a.amount ?? 3 }));
       return shot(ctx, `Scrolled ${a.direction}.`);
     },
   },
@@ -185,7 +200,8 @@ export const TOOLS: ToolDef[] = [
     activity: 'on_its_computer',
     label: 'Dragging',
     impl: async (a, ctx) => {
-      await onScreen(ctx, (c, s) => orgo.drag(c, s, a));
+      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopDrag(ctx.botId, a.start_x, a.start_y, a.end_x, a.end_y);
+      else await onScreen(ctx, (c, s) => orgo.drag(c, s, a));
       return shot(ctx, 'Dragged.');
     },
   },
@@ -260,6 +276,10 @@ export const TOOLS: ToolDef[] = [
     label: 'Browsing a site',
     impl: async (a, ctx) => {
       const url = String(a.url).replace(/'/g, '%27');
+      if (!env.orgoKey && env.localDesktopEnabled) {
+        await localDesktopOpenBrowser(ctx.botId, url);
+        return shot(ctx, `Opened ${a.url} in your Bot desktop browser.`);
+      }
       await onScreen(ctx, (c, s) => {
         const display = s === 'default' ? ':99' : `:${s.replace('screen-', '')}`;
         const profile = `${BOX_ROOT}/profiles/${ctx.botId}`;
@@ -647,14 +667,16 @@ export const TOOLS: ToolDef[] = [
 
 export const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
 
-const ORGO_ONLY_TOOLS = new Set([
+const DESKTOP_TOOLS = new Set([
   'computer_screenshot', 'computer_click', 'computer_type', 'computer_key',
-  'computer_scroll', 'computer_drag', 'open_browser', 'shell',
+  'computer_scroll', 'computer_drag', 'open_browser',
 ]);
+const ORGO_ONLY_TOOLS = new Set(['shell']);
 
 export function functionSchemas() {
   const available = TOOLS.filter((t) => {
-    // Never advertise or execute cloud-computer tools in local-only mode.
+    // Advertise desktop controls only when a real local WSL2 or Orgo desktop is available.
+    if (!env.orgoKey && !env.localDesktopEnabled && DESKTOP_TOOLS.has(t.name)) return false;
     if (!env.orgoKey && ORGO_ONLY_TOOLS.has(t.name)) return false;
     // Local Chrome automation is available only with the local Ollama runtime.
     if (t.name.startsWith('browser_') && env.modelProvider !== 'ollama') return false;
@@ -673,8 +695,8 @@ export type Decision = 'allow' | 'ask' | 'block';
 const DISCOVERY_META_TOOLS = new Set(['COMPOSIO_SEARCH_TOOLS', 'COMPOSIO_GET_TOOL_SCHEMAS']);
 
 export function policyFor(userId: string, toolName: string, args: any): { decision: Decision; key: string; toolkit?: string; title: string } {
-  // Fail closed if a model emits a cloud-computer tool that is not available in local mode.
-  if (!env.orgoKey && ORGO_ONLY_TOOLS.has(toolName)) {
+  // Fail closed when desktop tools are unavailable; arbitrary shell remains Orgo-only.
+  if (!env.orgoKey && ((!env.localDesktopEnabled && DESKTOP_TOOLS.has(toolName)) || ORGO_ONLY_TOOLS.has(toolName))) {
     return { decision: 'block', key: toolName, title: 'Unavailable in local mode' };
   }
   // Read-only built-in tools can run immediately. Actions that change the local/remote
