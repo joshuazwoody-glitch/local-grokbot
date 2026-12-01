@@ -22,7 +22,7 @@ function installedCommit(): string {
 
 export async function checkForUpdate() {
   if (process.platform !== 'win32') throw new Error('One-click updates are currently supported by the Windows local installer only.');
-  const response = await fetch(`https://api.github.com/repos/${OWNER}/${REPOSITORY}/commits/${BRANCH}`, {
+  const response = await fetch(`https://api.github.com/repos/${OWNER}/${REPOSITORY}/commits/${encodeURIComponent(BRANCH)}`, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'LocalGrokbot-Updater' },
     signal: AbortSignal.timeout(12_000),
   });
