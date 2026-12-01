@@ -14,6 +14,10 @@ import { computerState } from './computer.js';
 import type { ActivityKind, EventBody, MessageBody, RowBody, VoiceCallRecord, VoiceOption } from './types.js';
 
 export const voiceApi = new Hono<AuthVars>();
+voiceApi.use('*', async (c, next) => {
+  if (env.modelProvider !== 'xai') return c.json({ error: 'Voice is not available with the local Ollama provider yet.' }, 501);
+  await next();
+});
 
 const XAI = 'https://api.x.ai/v1';
 const VOICE_MODEL = process.env.XAI_VOICE_MODEL ?? 'grok-voice-latest';
