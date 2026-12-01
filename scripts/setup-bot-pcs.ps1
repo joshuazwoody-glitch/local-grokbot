@@ -19,10 +19,30 @@ try { & wsl.exe --set-default-version 2 | Out-Null } catch { throw 'WSL2 could n
 $distros = @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "\x00", '').Trim() } | Where-Object { $_ })
 if ($distros -notcontains $Distro) {
   Write-Host 'Installing the Debian WSL2 environment. This is a one-time download...'
-  Write-Host 'Installing the Debian WSL2 environment. This is a one-time download...'
-  $installOutput = (& wsl.exe --install --distribution $Distro --no-launch 2>&1 | Out-String)
-  $installExitCode = $LASTEXITCODE
-  if ($installExitCode -ne 0) { throw "WSL could not install Debian (exit code $installExitCode). Output: $installOutput" }
+  Write-Host 'Installing the Debian WSL2 environment. This is a one-time download...' -ForegroundColor Cyan
+  $installOutput = ''
+  $installExitCode = 1
+  $downloadAttempts = @(
+    @{ Label = 'Microsoft Store delivery'; Args = @('--install', '--distribution', $Distro, '--no-launch') },
+    @{ Label = 'direct web download'; Args = @('--install', '--distribution', $Distro, '--no-launch', '--web-download') },
+    @{ Label = 'direct web download retry'; Args = @('--install', '--distribution', $Distro, '--no-launch', '--web-download') }
+  )
+  foreach ($attempt in $downloadAttempts) {
+    Write-Host "Trying Debian installation using $($attempt.Label)..."
+    $ErrorActionPreference = 'Continue'
+    $installOutput = (& wsl.exe @($attempt.Args) 2>&1 | Out-String)
+    $installExitCode = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($installExitCode -eq 0) { break }
+    Write-Warning "Debian download attempt failed (exit code $installExitCode)."
+    if ($installOutput) { Write-Host $installOutput }
+    Start-Sleep -Seconds 4
+    $distros = @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "\x00", '').Trim() } | Where-Object { $_ })
+    if ($distros -contains $Distro) { $installExitCode = 0; break }
+  }
+  if ($installExitCode -ne 0) {
+    throw "Windows could not download Debian after trying the Store and direct web-download methods. This is a network connection reset, not a Grokbot error. Check VPN/proxy/firewall or try another network, then rerun the installer. Last WSL output: $installOutput"
+  }
   if ($installOutput -match 'Changes will not be effective until the system is rebooted|restart.*required|reboot.*required') {
     Write-Host ''
     Write-Host 'Windows needs one more restart to finish registering Debian in WSL2.' -ForegroundColor Yellow
