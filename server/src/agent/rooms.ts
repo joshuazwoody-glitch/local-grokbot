@@ -11,7 +11,7 @@ import { appendRow } from '../store.js';
  * with post_to_group.
  */
 
-const MAX_RESPONDERS = 3;
+const MAX_RESPONDERS = 2;
 
 export function initRooms() {
   for (const col of ["kind TEXT NOT NULL DEFAULT 'agent'", 'members TEXT']) {
@@ -47,7 +47,10 @@ export function dispatchRoomMessage(roomId: string, text: string, enqueue: (botI
   }
   const lower = text.toLowerCase();
   const mentioned = members.filter((m) => lower.includes(`@${m.name.toLowerCase()}`));
-  const responders = (mentioned.length ? mentioned : members).slice(0, MAX_RESPONDERS);
+  // Avoid every member talking over one another. Explicit @mentions win; otherwise
+  // the primary Bot is the single coordinator, falling back to the first member.
+  const primary = members.find((m) => Boolean((db.prepare('SELECT is_primary FROM bots WHERE id=?').get(m.id) as any)?.is_primary));
+  const responders = (mentioned.length ? mentioned : [primary ?? members[0]]).slice(0, MAX_RESPONDERS);
   const recent = (db.prepare("SELECT body FROM rows WHERE bot_id=? AND generation=? AND kind='message' ORDER BY seq DESC LIMIT 12").all(roomId, room.generation) as any[])
     .reverse()
     .map((r) => {
@@ -60,7 +63,7 @@ export function dispatchRoomMessage(roomId: string, text: string, enqueue: (botI
       type: 'system',
       text:
         `[Group chat "${room.name}"] Members: ${members.map((x) => x.name).join(', ')}. ` +
-        `${mentioned.length ? 'You were @mentioned.' : 'The user addressed the whole group.'}\n` +
+        `${mentioned.length ? 'You were @mentioned.' : 'You are the group coordinator for this message. Delegate to a specialist privately if needed; only post a concise useful answer.'}\n` +
         `Recent group messages:\n${recent}\n\n` +
         `Reply to the group by calling post_to_group with group_name "${room.name}" (use your tools first if the request needs real work). ` +
         `Keep it short and don't repeat what other Bots already said. If you have nothing to add, call stay_silent. Do not write a normal reply.`,
