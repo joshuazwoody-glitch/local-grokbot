@@ -142,24 +142,3 @@ Write-Host ""
 Write-Host "Setup complete. Double-click START LOCAL GROKBOT.bat to launch the app." -ForegroundColor Green
 Write-Host "The app opens at http://localhost:8787."
 Write-Host "This milestone supports local text chat and offline composer dictation. Realtime voice calls, computer control, and connected apps are not local yet."
-)
-if ($modelMatch.Success) {
-  $ollamaModel = $modelMatch.Groups[1].Value.Trim().Trim('"').Trim("'")
-}
-if ([string]::IsNullOrWhiteSpace($ollamaModel)) { throw "OLLAMA_MODEL is empty in .env. Set it to a valid Ollama model name, then retry." }
-Write-Host "Downloading configured Ollama model: $ollamaModel (this may take a while)..."
-ollama pull $ollamaModel
-Assert-NativeSuccess "Model download ($ollamaModel)"
-Write-Host "Installing project dependencies with npm 11 (the approved prebuilt SQLite binary is used; no C++ build tools are needed)..."
-npx --yes npm@11 --version
-Assert-NativeSuccess "npm 11 bootstrap"
-npx --yes npm@11 ci
-Assert-NativeSuccess "Dependency installation"
-Write-Host "Building the app..."
-npm run build
-Assert-NativeSuccess "App build"
-
-Write-Host ""
-Write-Host "Setup complete. Double-click START LOCAL GROKBOT.bat to launch the app." -ForegroundColor Green
-Write-Host "The app opens at http://localhost:8787."
-Write-Host "This milestone supports local text chat and offline composer dictation. Realtime voice calls, computer control, and connected apps are not local yet."
