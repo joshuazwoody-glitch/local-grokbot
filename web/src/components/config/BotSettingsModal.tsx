@@ -165,6 +165,19 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       </div>
 
       <section className="cfg-section">
+        <div className="cfg-section__label">Backup</div>
+        <div className="cfg-card">
+          <div className="cfg-row">
+            <div className="cfg-row__text">
+              <div className="cfg-row__title">Export {bot.name}</div>
+              <div className="cfg-row__sub">Download a JSON backup of this Bot’s conversations, memories, skills, routines and tasks. API keys and login secrets are never included.</div>
+            </div>
+            <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => { window.location.href = `/api/bots/${encodeURIComponent(bot.id)}/export`; }}>Export backup</button>
+          </div>
+        </div>
+      </section>
+
+      <section className="cfg-section">
         <div className="cfg-section__label">Conversation</div>
         <div className="cfg-card">
           <div className="cfg-row">
@@ -249,8 +262,22 @@ function LookPicker({ shape, color, onShape, onColor }: { shape: AvatarShape; co
 
 // ---------------------------------------------------------------------------
 
+const STARTER_SKILLS = [
+  { name: 'Deep Research', description: 'For questions that need careful, source-backed research.', body: '1. Clarify the exact question and what would count as a useful answer.\\n2. Break the question into smaller research questions.\\n3. Search for primary and authoritative sources first; use independent sources to cross-check important claims.\\n4. Keep facts separate from estimates and opinions. Note dates and uncertainty.\\n5. Summarize the findings, include source links, and finish with a concise conclusion.' },
+  { name: 'Coding Partner', description: 'For debugging, building and reviewing software safely.', body: '1. Inspect the existing project structure and relevant files before changing anything.\\n2. Identify the root cause and explain the smallest reliable fix.\\n3. Preserve existing behavior and follow the project conventions.\\n4. Make focused changes; never expose secrets or overwrite user data.\\n5. Run the available tests, type checks and build. Report exactly what passed and what could not be tested.' },
+  { name: 'PC Helper', description: 'For helping manage this computer without risky surprises.', body: '1. Start by checking the operating system and the user’s actual goal.\\n2. Prefer built-in settings and reversible changes.\\n3. Explain what a command or change will do before asking for approval when it affects files, settings, accounts or installs.\\n4. Never delete, overwrite, publish or send personal data without explicit approval.\\n5. Verify the result and provide a short summary plus an undo path when possible.' },
+];
+
 function SkillsTab({ bot, skills, onChange }: { bot: Bot; skills: Skill[] | undefined; onChange: () => void }) {
   const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const [addingPack, setAddingPack] = useState(false);
+  const [packError, setPackError] = useState<string | null>(null);
+  const addPack = async (skill: typeof STARTER_SKILLS[number]) => {
+    setAddingPack(true); setPackError(null);
+    try { await configApi.createSkill(bot.id, skill); onChange(); }
+    catch (e) { setPackError((e as Error).message); }
+    finally { setAddingPack(false); }
+  };
   return (
     <div className="cfg-page">
       <div className="cfg-page__head">
@@ -260,6 +287,20 @@ function SkillsTab({ bot, skills, onChange }: { bot: Bot; skills: Skill[] | unde
         </div>
         {editing !== 'new' && <button type="button" className="cfg-btn cfg-btn--primary" onClick={() => setEditing('new')}><Icon name="plus" size={12} /> New skill</button>}
       </div>
+      <section className="cfg-section">
+        <div className="cfg-section__label">Starter packs</div>
+        <div className="cfg-field__hint">Add a ready-made workflow, then customize it for this Bot.</div>
+        <div className="cfg-list">
+          {STARTER_SKILLS.map((skill) => (
+            <div key={skill.name} className="cfg-item">
+              <span className="cfg-item__icon"><Glyph name="spark" size={14} /></span>
+              <div className="cfg-item__text"><div className="cfg-item__title">{skill.name}</div><div className="cfg-item__sub">{skill.description}</div></div>
+              <button type="button" className="cfg-btn cfg-btn--secondary" disabled={addingPack || !!skills?.some((s) => s.name === skill.name)} onClick={() => addPack(skill)}>{skills?.some((s) => s.name === skill.name) ? 'Added' : 'Add'}</button>
+            </div>
+          ))}
+        </div>
+        {packError && <div className="cfg-error">{packError}</div>}
+      </section>
       {editing === 'new' && <SkillEditor botId={bot.id} onDone={() => { setEditing(null); onChange(); }} />}
       {!skills ? <div className="cfg-empty">Loading…</div> : skills.length === 0 && editing !== 'new' ? (
         <div className="cfg-empty">
