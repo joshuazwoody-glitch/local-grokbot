@@ -10,6 +10,7 @@ const DISTRO = env.localDesktopDistro;
 const PORT_BASE = 20000;
 const PORT_LIMIT = 40000;
 const inflight = new Map<string, Promise<{ port: number; display: number }>>();
+const ready = new Map<string, { port: number; display: number }>();
 
 function linuxUser(botId: string) { return `bot_${createHash('sha256').update(botId).digest('hex').slice(0, 12)}`; }
 export function localDesktopPassword(botId: string) {
@@ -51,6 +52,16 @@ function allocate(botId: string, userId: string) {
   return saved.ws_port;
 }
 
+function isPortOpen(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host: '127.0.0.1', port });
+    socket.setTimeout(700);
+    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('error', () => { socket.destroy(); resolve(false); });
+    socket.once('timeout', () => { socket.destroy(); resolve(false); });
+  });
+}
+
 function waitForPort(port: number, timeoutMs = 20_000): Promise<void> {
   const started = Date.now();
   return new Promise((resolve, reject) => {
@@ -76,6 +87,8 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
     await ensureLocalDistro();
     const port = allocate(botId, userId);
     const display = port - PORT_BASE + 10;
+    const cached = ready.get(botId);
+    if (cached && await isPortOpen(port) && await isPortOpen(5900 + display)) return cached;
     const user = linuxUser(botId);
     const password = localDesktopPassword(botId);
     const home = `/home/${user}`;
@@ -91,13 +104,15 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
       'chmod 700 "$HOME/.vnc/xstartup"',
       `printf '%s\\n' ${quote(password)} | tigervncpasswd -f > "$HOME/.vnc/passwd"`,
       'chmod 600 "$HOME/.vnc/passwd"',
-      `if ! ss -ltn 2>/dev/null | grep -q ':${5900 + display} '; then tigervncserver :${display} -localhost yes -geometry 1440x900 -depth 24 -SecurityTypes VncAuth -rfbauth "$HOME/.vnc/passwd" -xstartup "$HOME/.vnc/xstartup"; fi`,
+      `if ! ss -ltn 2>/dev/null | grep -q ':${5900 + display} '; then rm -f /tmp/.X${display}-lock /tmp/.X11-unix/X${display}; tigervncserver :${display} -localhost yes -geometry 1440x900 -depth 24 -SecurityTypes VncAuth -rfbauth "$HOME/.vnc/passwd" -xstartup "$HOME/.vnc/xstartup"; fi`,
       `sleep 2; if ! ss -ltn 2>/dev/null | grep -q ':${port} '; then nohup websockify --heartbeat=30 127.0.0.1:${port} 127.0.0.1:${5900 + display} > "$HOME/.local-grokbot-websockify.log" 2>&1 < /dev/null & echo $! > "$HOME/.local-grokbot-websockify.pid"; fi`,
     ].join(' && ');
     await runWsl(['-d', DISTRO, '-u', user, '--', 'bash', '-lc', userScript], 45_000);
     await waitForPort(port);
     db.prepare('UPDATE local_desktops SET updated_at=? WHERE bot_id=?').run(now(), botId);
-    return { port, display };
+    const result = { port, display };
+    ready.set(botId, result);
+    return result;
   })();
   inflight.set(botId, pending);
   try { return await pending; }
@@ -177,6 +192,7 @@ export async function localDesktopWriteFile(botId: string, filename: string, con
 }
 
 export async function resetLocalDesktop(botId: string) {
+  ready.delete(botId);
   const row = db.prepare('SELECT linux_user, ws_port FROM local_desktops WHERE bot_id=?').get(botId) as { linux_user: string; ws_port: number } | undefined;
   if (!row) return;
   const display = row.ws_port - PORT_BASE + 10;
@@ -189,6 +205,7 @@ export async function resetLocalDesktop(botId: string) {
 }
 
 export async function stopLocalDistro() {
+  ready.clear();
   if (process.platform !== 'win32' || !env.localDesktopEnabled) return;
   try { await exec('wsl.exe', ['--terminate', DISTRO], { timeout: 15_000, windowsHide: true }); }
   catch (e: any) { if (e?.code !== 0) throw new Error(`Could not suspend the local Bot desktops: ${e?.message ?? e}`); }
