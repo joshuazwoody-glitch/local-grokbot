@@ -221,6 +221,39 @@ export async function browserRead(botId: string) {
   );
 }
 
+export async function browserScreen(botId: string) {
+  const session = await sessionFor(botId);
+  const [shot, info] = await Promise.all([
+    cdp<{ data: string }>(session, 'Page.captureScreenshot', { format: 'jpeg', quality: 70, captureBeyondViewport: false }),
+    evaluate<{ width: number; height: number; url: string; title: string }>(session, '({width:window.innerWidth,height:window.innerHeight,url:location.href,title:document.title})'),
+  ]);
+  return { screenshot: shot.data, ...info };
+}
+
+export async function browserClickAt(botId: string, x: number, y: number) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 10000 || y > 10000) throw new Error('Invalid screen coordinates.');
+  const session = await sessionFor(botId);
+  await cdp(session, 'Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+  await cdp(session, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  return { ok: true };
+}
+
+export async function browserTypeFocused(botId: string, text: string) {
+  if (text.length > 10000) throw new Error('Text entry is limited to 10,000 characters.');
+  const session = await sessionFor(botId);
+  await cdp(session, 'Input.insertText', { text });
+  return { ok: true };
+}
+
+export async function browserPressKey(botId: string, key: string) {
+  const allowed = new Set(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', ' ']);
+  if (!allowed.has(key)) throw new Error('Unsupported key.');
+  const session = await sessionFor(botId);
+  await cdp(session, 'Input.dispatchKeyEvent', { type: 'keyDown', key });
+  await cdp(session, 'Input.dispatchKeyEvent', { type: 'keyUp', key });
+  return { ok: true };
+}
+
 export async function browserScreenshot(botId: string) {
   const session = await sessionFor(botId);
   const result = await cdp<{ data: string }>(session, 'Page.captureScreenshot', { format: 'jpeg', quality: 65, captureBeyondViewport: false });
