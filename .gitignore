@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.venv-whisper/
 .env
 .env.*
 !.env.example
