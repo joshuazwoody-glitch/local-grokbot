@@ -23,13 +23,13 @@ $sourceChanged = $false
 $excludeDirs = @('.git','node_modules','data','.venv-whisper','.cache','logs','backups','updates')
 $excludeFiles = @('.env')
 function Invoke-Robocopy([string]$Source,[string]$Destination,[switch]$Purge) {
-  $args = @($Source,$Destination,'/E','/R:2','/W:1','/NFL','/NDL','/NP')
-  if ($Purge) { $args += '/PURGE' }
-  $args += '/XD'
-  foreach ($dir in $excludeDirs) { $args += $dir }
-  $args += '/XF'
-  foreach ($file in $excludeFiles) { $args += $file }
-  & robocopy.exe @args | Out-Null
+  $copyArgs = @($Source,$Destination,'/E','/R:2','/W:1','/NFL','/NDL','/NP')
+  if ($Purge) { $copyArgs += '/PURGE' }
+  $copyArgs += '/XD'
+  foreach ($dir in $excludeDirs) { $copyArgs += $dir }
+  $copyArgs += '/XF'
+  foreach ($file in $excludeFiles) { $copyArgs += $file }
+  & robocopy.exe @copyArgs | Out-Null
   if ($LASTEXITCODE -gt 7) { throw "File copy failed (robocopy exit $LASTEXITCODE)." }
 }
 try {
