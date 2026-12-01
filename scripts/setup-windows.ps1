@@ -185,6 +185,44 @@ if ($ollamaVersion -lt [version]"0.13.3") {
   }
 }
 
+# The CLI can be present while Ollama's bundled inference server is missing.
+# Validate the actual runtime binary before declaring Ollama ready. If it is absent,
+# force-reinstall the official package; model data lives separately under %USERPROFILE%\\.ollama.
+function Find-OllamaServerBinary {
+  $ollamaCommand = Get-Command "ollama.exe" -ErrorAction SilentlyContinue
+  if (-not $ollamaCommand) { $ollamaCommand = Get-Command "ollama" -ErrorAction SilentlyContinue }
+  $roots = @()
+  if ($ollamaCommand -and $ollamaCommand.Source) { $roots += (Split-Path $ollamaCommand.Source -Parent) }
+  $roots += "$env:LOCALAPPDATA\\Programs\\Ollama"
+  $relativePaths = @(
+    "llama-server.exe",
+    "lib\\ollama\\llama-server.exe",
+    "build\\lib\\ollama\\llama-server.exe",
+    "dist\\windows-amd64\\lib\\ollama\\llama-server.exe",
+    "dist\\windows_amd64\\lib\\ollama\\llama-server.exe"
+  )
+  foreach ($root in ($roots | Select-Object -Unique)) {
+    foreach ($relative in $relativePaths) {
+      $candidate = Join-Path $root $relative
+      if (Test-Path $candidate -PathType Leaf) { return $candidate }
+    }
+  }
+  return $null
+}
+$ollamaServerBinary = Find-OllamaServerBinary
+if (-not $ollamaServerBinary) {
+  Write-Warning "Ollama's llama-server.exe is missing. Repairing the Ollama installation; downloaded models are stored separately and will not be deliberately removed..."
+  Get-Process -Name "ollama","ollama_app" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  winget install --exact --id Ollama.Ollama --force --accept-package-agreements --accept-source-agreements
+  Assert-NativeSuccess "Ollama runtime repair"
+  Refresh-Path
+  $ollamaServerBinary = Find-OllamaServerBinary
+}
+if (-not $ollamaServerBinary) {
+  throw "Ollama's command-line tool is installed, but its required llama-server.exe is still missing after repair. Open Add or remove programs, uninstall Ollama, then install the latest official Windows version. Your model files are stored separately in $env:USERPROFILE\\.ollama; do not delete that folder."
+}
+Write-Host "Ollama inference runtime found: $ollamaServerBinary" -ForegroundColor Green
+
 # Preserve existing settings; validate local-only requirements instead of silently rewriting .env.
 if (Test-Path ".env") {
   $existing = Get-Content ".env" -Raw
