@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { db, now } from './db.js';
 import { env } from './env.js';
+import { modelProviderPublic, saveModelProvider, testModelProvider, type ModelProviderId } from './model-providers.js';
 import './db-config.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
@@ -20,7 +21,7 @@ import type { LibraryFile, Memory, Skill } from './types.js';
  */
 export const configApi = new Hono<AuthVars>();
 
-for (const p of ['/bots/*', '/skills/*', '/computer/*', '/diagnostics']) configApi.use(p, requireUser);
+for (const p of ['/bots/*', '/skills/*', '/computer/*', '/diagnostics', '/model-provider*']) configApi.use(p, requireUser);
 
 const ownBot = (userId: string, id: string) => {
   const b = getBotRow(id);
@@ -66,6 +67,23 @@ configApi.get('/diagnostics', async (c) => {
   checks.push({ name: 'Connected apps', status: env.composioKey ? 'ok' : 'warning', detail: env.composioKey ? 'Composio is configured' : 'Composio is not configured; app integrations are unavailable' });
   checks.push({ name: 'Bot desktop', status: env.orgoKey ? 'ok' : 'warning', detail: env.orgoKey ? 'Orgo desktop service is configured' : 'Full desktop control is not enabled in this local setup' });
   return c.json({ checkedAt: now(), checks });
+});
+
+configApi.get('/model-provider', (c) => c.json(modelProviderPublic(c.get('user').id)));
+
+configApi.put('/model-provider', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as any;
+  const allowed = ['ollama', 'xai', 'gemini', 'openrouter', 'deepseek'];
+  if (!allowed.includes(body.provider)) return c.json({ error: 'Choose a supported provider' }, 400);
+  try {
+    saveModelProvider(c.get('user').id, body.provider as ModelProviderId, String(body.model ?? ''), typeof body.apiKey === 'string' ? body.apiKey : undefined, body.clearKey === true);
+    return c.json(modelProviderPublic(c.get('user').id));
+  } catch (e: any) { return c.json({ error: e?.message ?? 'Could not save provider settings' }, 400); }
+});
+
+configApi.post('/model-provider/test', async (c) => {
+  try { return c.json(await testModelProvider(c.get('user').id)); }
+  catch (e: any) { return c.json({ error: e?.message ?? 'Provider connection failed' }, 502); }
 });
 
 configApi.get('/bots/:id/settings', (c) => {
