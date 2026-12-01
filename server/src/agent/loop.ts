@@ -273,7 +273,7 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
     stream: true,
   };
 
-  if (provider.provider !== env.modelProvider || !['xai', 'ollama'].includes(provider.provider)) {
+  if (provider.provider !== env.modelProvider || provider.apiKey !== env.modelApiKey) {
     return callChatCompletions(ctx, provider, input, tools, signal, history.length);
   }
 
