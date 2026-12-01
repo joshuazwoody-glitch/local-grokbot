@@ -28,8 +28,10 @@ function Get-EnvSetting([string]$Content, [string]$Name, [string]$Default = "") 
   return $found[$found.Count - 1].Groups[1].Value.Trim().Trim('"').Trim("'")
 }
 function Assert-LoopbackUrl([string]$Name, [string]$Value) {
-  $parsed = $null
-  if (-not [uri]::TryCreate($Value, [System.UriKind]::Absolute, [ref]$parsed) -or $parsed.Scheme -ne "http" -or $parsed.DnsSafeHost.ToLowerInvariant() -notin @("localhost", "127.0.0.1", "::1")) {
+  try { $parsed = [uri]$Value } catch { throw "$Name must be a valid local http URL." }
+  if (-not $parsed.IsAbsoluteUri) { throw "$Name must be an absolute local http URL." }
+  $allowedHosts = @("localhost", "127.0.0.1", "::1")
+  if ($parsed.Scheme -ne "http" -or $allowedHosts -notcontains $parsed.DnsSafeHost.ToLowerInvariant()) {
     throw "$Name must be an http://localhost, http://127.0.0.1, or http://[::1] URL for this local-only setup."
   }
 }
