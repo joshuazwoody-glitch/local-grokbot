@@ -22,8 +22,17 @@ function Assert-NativeSuccess([string]$Task) {
   if ($LASTEXITCODE -ne 0) { throw "$Task failed with exit code $LASTEXITCODE." }
 }
 function Get-EnvSetting([string]$Content, [string]$Name, [string]$Default = "") {
-  $pattern = '(?m)^\s*' + [regex]::Escape($Name) + '\s*=\s*(.*?)\s*
-
+  $pattern = '(?m)^[ \t]*' + [regex]::Escape($Name) + '[ \t]*=[ \t]*([^\r\n]*)[ \t]*$'
+  $found = [regex]::Matches($Content, $pattern)
+  if ($found.Count -eq 0) { return $Default }
+  return $found[$found.Count - 1].Groups[1].Value.Trim().Trim('"').Trim("'")
+}
+function Assert-LoopbackUrl([string]$Name, [string]$Value) {
+  $parsed = $null
+  if (-not [uri]::TryCreate($Value, [System.UriKind]::Absolute, [ref]$parsed) -or $parsed.Scheme -ne "http" -or $parsed.DnsSafeHost.ToLowerInvariant() -notin @("localhost", "127.0.0.1", "::1")) {
+    throw "$Name must be an http://localhost, http://127.0.0.1, or http://[::1] URL for this local-only setup."
+  }
+}
 if (-not (Find-Command "winget")) { throw "Windows Package Manager (winget) is required. Update App Installer from Microsoft Store, then retry." }
 if (-not (Find-Command "node")) {
   Write-Host "Installing Node.js LTS..."
