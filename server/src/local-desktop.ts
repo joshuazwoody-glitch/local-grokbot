@@ -104,6 +104,62 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
   finally { if (inflight.get(botId) === pending) inflight.delete(botId); }
 }
 
+async function asBot(botId: string, command: string, timeout = 30_000) {
+  const row = db.prepare('SELECT linux_user, ws_port FROM local_desktops WHERE bot_id=?').get(botId) as { linux_user: string; ws_port: number } | undefined;
+  if (!row) throw new Error('This Bot does not have a desktop yet.');
+  const display = row.ws_port - PORT_BASE + 10;
+  return runWsl(['-d', DISTRO, '-u', row.linux_user, '--', 'bash', '-lc', `export DISPLAY=:${display}; ${command}`], timeout);
+}
+
+export async function localDesktopScreenshot(botId: string) {
+  const file = `/tmp/local-grokbot-${linuxUser(botId)}.jpg`;
+  const base64 = await asBot(botId, `scrot -q 78 -o ${quote(file)} && base64 -w0 ${quote(file)}`, 20_000);
+  return { base64, width: 1440, height: 900 };
+}
+
+export async function localDesktopClick(botId: string, x: number, y: number, button: 'left' | 'right' | 'middle' = 'left', double = false) {
+  const px = Math.max(0, Math.min(1439, Math.trunc(x)));
+  const py = Math.max(0, Math.min(899, Math.trunc(y)));
+  const btn = button === 'right' ? 3 : button === 'middle' ? 2 : 1;
+  await asBot(botId, `xdotool mousemove --sync ${px} ${py} click ${double ? '--repeat 2 --delay 100 ' : ''}${btn}`);
+}
+
+export async function localDesktopType(botId: string, text: string) {
+  const chunks: string[] = [];
+  for (let i = 0; i < text.length; i += 1200) chunks.push(text.slice(i, i + 1200));
+  for (const chunk of chunks) {
+    const encoded = Buffer.from(chunk, 'utf8').toString('base64');
+    await asBot(botId, `xdotool type --clearmodifiers --delay 1 -- "$(printf '%s' ${quote(encoded)} | base64 -d)"`, 30_000);
+  }
+}
+
+export async function localDesktopKey(botId: string, keys: string) {
+  if (!/^[a-zA-Z0-9_+.-]{1,80}$/.test(keys)) throw new Error('Unsupported key name.');
+  await asBot(botId, `xdotool key --clearmodifiers ${quote(keys)}`);
+}
+
+export async function localDesktopScroll(botId: string, x: number, y: number, direction: 'up' | 'down', amount = 3) {
+  const px = Math.max(0, Math.min(1439, Math.trunc(x)));
+  const py = Math.max(0, Math.min(899, Math.trunc(y)));
+  const count = Math.max(1, Math.min(20, Math.trunc(amount)));
+  await asBot(botId, `xdotool mousemove --sync ${px} ${py} click --repeat ${count} --delay 80 ${direction === 'up' ? 4 : 5}`);
+}
+
+export async function localDesktopDrag(botId: string, startX: number, startY: number, endX: number, endY: number) {
+  const sx = Math.max(0, Math.min(1439, Math.trunc(startX)));
+  const sy = Math.max(0, Math.min(899, Math.trunc(startY)));
+  const ex = Math.max(0, Math.min(1439, Math.trunc(endX)));
+  const ey = Math.max(0, Math.min(899, Math.trunc(endY)));
+  await asBot(botId, `xdotool mousemove --sync ${sx} ${sy} mousedown 1 mousemove --sync --duration 0.5 ${ex} ${ey} mouseup 1`);
+}
+
+export async function localDesktopOpenBrowser(botId: string, address: string) {
+  const url = new URL(address);
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only HTTP and HTTPS pages can be opened on the Bot desktop.');
+  const encoded = Buffer.from(url.toString(), 'utf8').toString('base64');
+  await asBot(botId, `mkdir -p "$HOME/.chromium-profile"; (pgrep -u "$(id -u)" -f 'chromium.*.chromium-profile' >/dev/null && chromium --no-sandbox --user-data-dir="$HOME/.chromium-profile" --new-window "$(printf '%s' ${quote(encoded)} | base64 -d)" >/dev/null 2>&1) || (nohup chromium --no-sandbox --user-data-dir="$HOME/.chromium-profile" --no-first-run --new-window "$(printf '%s' ${quote(encoded)} | base64 -d)" >/tmp/local-grokbot-chromium.log 2>&1 < /dev/null &)`, 20_000);
+}
+
 export async function stopLocalDistro() {
   if (process.platform !== 'win32' || !env.localDesktopEnabled) return;
   try { await exec('wsl.exe', ['--terminate', DISTRO], { timeout: 15_000, windowsHide: true }); }
