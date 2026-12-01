@@ -38,9 +38,9 @@ The first setup needs internet to download software, dependencies, and models. O
 
 ## What is not local yet
 
-This is not a complete offline clone yet. The original computer implementation still expects an Orgo Linux computer, so full desktop control and the noVNC live viewer are unavailable in this local-only profile. Local browser automation is an initial Chrome-based adapter, not full desktop control, and still needs end-to-end testing on a real Windows PC. Realtime voice calls and voice previews still use xAI and are disabled in local mode. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
+Alarms and timers are software reminders, not guaranteed audible Windows alarms. They need the local server to be running; if Windows is asleep or the server is stopped, overdue reminders are delivered after the app starts again.\n\nThis is not a complete offline clone yet. The original computer implementation still expects an Orgo Linux computer, so full desktop control and the noVNC live viewer are unavailable in this local-only profile. Local browser automation is an initial Chrome-based adapter, not full desktop control, and still needs end-to-end testing on a real Windows PC. Realtime voice calls and voice previews still use xAI and are disabled in local mode. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
 
-The next engineering milestones are real Windows browser tests, a local desktop-control adapter, a proper signed Windows installer, and end-to-end tests. Do not treat the current batch files as a standalone installer package.
+The next engineering milestones are real Windows browser tests, per-Bot WSL2 desktop sessions with live watch/take-over, native Windows notifications and audible alarm support, a proper signed Windows installer, and end-to-end tests. See [the Grok Bot feature-parity audit](GROK_BOT_FEATURE_PARITY.md) for the full capability gap list. Do not treat the current batch files as a standalone installer package.
 
 ## Requirements
 
