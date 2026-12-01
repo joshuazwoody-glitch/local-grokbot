@@ -79,6 +79,7 @@ function mapStatus(s: string): ComputerState['status'] {
 
 /** Make sure the user's box exists and is running. Returns the Orgo computer UUID. */
 export function ensureComputer(userId: string): Promise<string> {
+  if (!env.orgoKey) throw new Error('Computer access is not configured. This build is running without Orgo; local desktop support is a separate unfinished step.');
   const existing = inflight.get(userId);
   if (existing) return existing;
   const p = (async () => {
