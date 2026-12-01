@@ -399,10 +399,11 @@ voiceApi.post('/tool', async (c) => {
   }
 });
 
-const xai = new OpenAI({ apiKey: env.xaiKey, baseURL: XAI, timeout: 45_000 });
+const xai = env.xaiKey ? new OpenAI({ apiKey: env.xaiKey, baseURL: XAI, timeout: 45_000 }) : null;
 
 async function summarizeCall(botName: string, transcript: { role: string; text: string }[], tasks: string[]): Promise<string | null> {
-  if (!transcript.length && !tasks.length) return null;
+  // Local Ollama mode deliberately has no xAI credentials. Call summaries are optional cloud functionality.
+  if (!xai || (!transcript.length && !tasks.length)) return null;
   const lines = transcript.map((t) => `${t.role === 'user' ? 'User' : botName}: ${t.text}`).join('\n').slice(-12_000);
   const res: any = await xai.responses.create({
     model: env.xaiModel,
