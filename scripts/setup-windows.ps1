@@ -66,7 +66,10 @@ if (-not $wslReady) {
   if ($installExitCode -ne 0) {
     throw "Windows could not enable WSL2 (exit code $installExitCode). Install pending Windows updates, restart, and run INSTALL LOCAL GROKBOT.bat again. If this repeats, check that CPU virtualization is enabled."
   }
-  throw "Windows has enabled or is preparing WSL2. Restart your PC if requested, then double-click INSTALL LOCAL GROKBOT.bat again. Setup will resume automatically."
+  Write-Host ""
+  Write-Host "WSL2 was enabled successfully. Windows must restart before setup can continue." -ForegroundColor Green
+  Write-Host "Restart your PC, then double-click INSTALL LOCAL GROKBOT.bat again. Your setup will resume."
+  exit 3010
 }
 
 if (-not (Find-Command "winget")) { throw "Windows Package Manager (winget) is required. Update App Installer from Microsoft Store, then retry." }
