@@ -18,7 +18,7 @@ import path from 'node:path';
 import { homedir } from 'node:os';
 import { browserClick, browserNavigate, browserRead, browserScreenshot, browserType } from '../local-browser.js';
 import { cancelAlarm, createAlarm, createTimer, listAlarms } from '../alarms.js';
-import { localDesktopClick, localDesktopDrag, localDesktopKey, localDesktopOpenBrowser, localDesktopScreenshot, localDesktopScroll, localDesktopType } from '../local-desktop.js';
+import { localDesktopClick, localDesktopDrag, localDesktopKey, localDesktopOpenBrowser, localDesktopScreenshot, localDesktopScroll, localDesktopType, localDesktopWriteFile } from '../local-desktop.js';
 
 export interface ToolCtx {
   userId: string;
@@ -298,7 +298,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'save_file',
-    description: "Save a deliverable (report, notes, CSV, code, markdown) to the user's local Grokbot files folder in local mode, or to the Bot's Library on its Orgo computer when cloud desktop mode is configured. File writes require user approval.",
+    description: "Save a deliverable to your private Bot PC Documents folder and the user's local Grokbot files folder in Windows local mode, or to your Bot Library on the Orgo computer in cloud desktop mode. File writes require user approval.",
     parameters: obj({ filename: { type: 'string', description: 'e.g. briefing-2026-11-09.md' }, content: { type: 'string' } }, ['filename', 'content']),
     activity: 'drafting_file',
     label: 'Saving notes',
@@ -313,7 +313,12 @@ export const TOOLS: ToolDef[] = [
         await fs.mkdir(dir, { recursive: true });
         const destination = path.join(dir, name);
         await fs.writeFile(destination, content, { encoding: 'utf8', flag: 'w' });
-        return { output: JSON.stringify({ ok: true, path: destination, bytes: Buffer.byteLength(content, 'utf8') }), summary: `Saved ${name} locally` };
+        let desktopPath: string | undefined;
+        if (env.localDesktopEnabled) {
+          await screenFor(ctx.userId, ctx.botId);
+          desktopPath = await localDesktopWriteFile(ctx.botId, name, content);
+        }
+        return { output: JSON.stringify({ ok: true, path: destination, desktopPath, bytes: Buffer.byteLength(content, 'utf8') }), summary: `Saved ${name} locally` };
       }
       const dir = `${BOX_ROOT}/files/${ctx.botId}`;
       const b64 = Buffer.from(content, 'utf8').toString('base64');
