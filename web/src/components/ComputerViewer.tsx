@@ -9,6 +9,7 @@ import { Icon } from './Icon';
 
 type Mode = 'watch' | 'control';
 type Conn = 'connecting' | 'connected' | 'disconnected' | 'error';
+type LocalScreen = { screenshot: string; width: number; height: number; url: string; title: string };
 
 /** Fullscreen computer stage: noVNC over our relay. Watch mode is view-only; Take control reconnects with mode=control. */
 export function ComputerViewer() {
@@ -20,6 +21,12 @@ export function ComputerViewer() {
   const [mode, setMode] = useState<Mode>('watch');
   const [conn, setConn] = useState<Conn>('connecting');
   const [attempt, setAttempt] = useState(0);
+  const [localScreen, setLocalScreen] = useState<LocalScreen | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [localUrl, setLocalUrl] = useState('https://www.google.com');
+  const [localText, setLocalText] = useState('');
+  const [localBusy, setLocalBusy] = useState(false);
+  const localMode = computer?.desktopAvailable === false;
   const running = computer?.status === 'running';
   const close = () => set({ viewerOpen: false });
 
@@ -32,6 +39,34 @@ export function ComputerViewer() {
     return () => window.removeEventListener('keydown', k);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
+
+  useEffect(() => {
+    if (!bot || !localMode) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const response = await fetch(`/api/bots/${encodeURIComponent(bot.id)}/local-screen`, { credentials: 'include' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? 'Could not reach this Bot’s browser');
+        if (alive) { setLocalScreen(data); setLocalError(null); if (data.url && localUrl === 'https://www.google.com') setLocalUrl(data.url); }
+      } catch (e) { if (alive) setLocalError((e as Error).message); }
+    };
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 1500);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [bot?.id, localMode]);
+
+  const localAction = async (action: string, body: Record<string, unknown>) => {
+    if (!bot) return;
+    setLocalBusy(true); setLocalError(null);
+    try {
+      const response = await fetch(`/api/bots/${encodeURIComponent(bot.id)}/local-screen/${action}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? 'Browser action failed');
+      if (action === 'navigate') setLocalScreen(data);
+    } catch (e) { setLocalError((e as Error).message); }
+    finally { setLocalBusy(false); }
+  };
 
   useEffect(() => {
     if (!bot || !running || !screenRef.current) return;
@@ -78,10 +113,35 @@ export function ComputerViewer() {
       </div>
 
       <div className="viewer__stage">
-        {computer?.desktopAvailable === false ? (
-          <div className="viewer__overlay viewer__overlay--asleep">
-            <span>Full desktop viewing and mouse/keyboard control are not included in this local Windows build yet.</span>
-            <span>Local Chrome browser automation is available through Bot chat.</span>
+        {localMode ? (
+          <div className="viewer__local">
+            <div className="viewer__local-head">
+              <span>Separate persistent Chrome profile for {bot.name} · browser workspace, not a separate operating-system desktop</span>
+              <form onSubmit={(e) => { e.preventDefault(); void localAction('navigate', { url: localUrl }); }}>
+                <input aria-label="Website address" value={localUrl} onChange={(e) => setLocalUrl(e.target.value)} placeholder="https://example.com" />
+                <button type="submit" disabled={localBusy}>Go</button>
+              </form>
+            </div>
+            {localScreen ? (
+              <div className={`viewer__local-screen${mode === 'control' ? ' is-control' : ''}`} tabIndex={0} onKeyDown={(e) => {
+                if (mode !== 'control' || e.ctrlKey || e.metaKey || e.altKey) return;
+                if (e.key.length === 1) { e.preventDefault(); void localAction('type', { text: e.key }); }
+                else if (['Enter','Tab','Escape','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' '].includes(e.key)) { e.preventDefault(); void localAction('key', { key: e.key }); }
+              }}>
+                <img alt={`${bot.name}'s browser screen`} src={`data:image/jpeg;base64,${localScreen.screenshot}`} draggable={false} onClick={(e) => {
+                  if (mode !== 'control') return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  void localAction('click', { x: (e.clientX - rect.left) * localScreen.width / rect.width, y: (e.clientY - rect.top) * localScreen.height / rect.height });
+                  e.currentTarget.parentElement?.focus();
+                }} />
+              </div>
+            ) : <div className="viewer__overlay">{localError ?? 'Starting this Bot’s private browser…'}</div>}
+            <div className="viewer__local-tools">
+              <input aria-label="Text to type into browser" value={localText} onChange={(e) => setLocalText(e.target.value)} placeholder="Text to type into the focused page field" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void localAction('type', { text: localText }); setLocalText(''); } }} />
+              <button type="button" disabled={mode !== 'control' || localBusy || !localText} onClick={() => { void localAction('type', { text: localText }); setLocalText(''); }}>Type into page</button>
+              <button type="button" disabled={mode !== 'control' || localBusy} onClick={() => void localAction('key', { key: 'Enter' })}>Enter</button>
+            </div>
+            {localError && <div className="viewer__local-error">{localError}</div>}
           </div>
         ) : running ? (
           <>
@@ -107,7 +167,7 @@ export function ComputerViewer() {
         )}
       </div>
 
-      {running && (
+      {(localMode || running) && (
         <div className={`viewer__bar${mode === 'control' ? ' is-control' : ''}`}>
           {mode === 'watch' ? (
             <>
