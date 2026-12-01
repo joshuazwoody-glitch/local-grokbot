@@ -83,6 +83,16 @@ function ThemeTile({ value, label, current, onPick }: { value: Theme; label: str
 function GeneralSection() {
   const theme = useConfigUI((s) => s.theme);
   const setTheme = useConfigUI((s) => s.setTheme);
+  const [diagnostics, setDiagnostics] = useState<Awaited<ReturnType<typeof configApi.diagnostics>> | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [diagnosticError, setDiagnosticError] = useState<string | null>(null);
+  const check = useCallback(async () => {
+    setChecking(true); setDiagnosticError(null);
+    try { setDiagnostics(await configApi.diagnostics()); }
+    catch (e) { setDiagnosticError((e as Error).message); }
+    finally { setChecking(false); }
+  }, []);
+  useEffect(() => { void check(); }, [check]);
   return (
     <>
       <PageHead title="General" />
@@ -94,6 +104,23 @@ function GeneralSection() {
           <ThemeTile value="dark" label="Dark" current={theme} onPick={setTheme} />
         </div>
         <div className="cfg-field__hint">System follows your device’s light or dark setting.</div>
+      </section>
+      <section className="cfg-section">
+        <div className="cfg-row">
+          <div className="cfg-section__label">Runtime diagnostics</div>
+          <button type="button" className="cfg-btn cfg-btn--secondary" disabled={checking} onClick={() => void check()}>{checking ? 'Checking…' : 'Run checks'}</button>
+        </div>
+        <div className="cfg-card">
+          {!diagnostics && !diagnosticError ? <div className="cfg-empty cfg-empty--flat">Checking local services…</div> : null}
+          {diagnosticError && <div className="cfg-error cfg-error--inset">{diagnosticError}</div>}
+          {diagnostics?.checks.map((item) => (
+            <div key={item.name} className="cfg-row">
+              <div className="cfg-row__text"><div className="cfg-row__title">{item.name}</div><div className="cfg-row__sub">{item.detail}</div></div>
+              <span className="cfg-chip">{item.status === 'ok' ? 'Ready' : item.status === 'warning' ? 'Optional' : 'Needs attention'}</span>
+            </div>
+          ))}
+          {diagnostics && <div className="cfg-field__hint">Last checked {new Date(diagnostics.checkedAt).toLocaleTimeString()} · These checks do not send your chat content anywhere.</div>}
+        </div>
       </section>
     </>
   );
