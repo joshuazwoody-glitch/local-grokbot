@@ -1,12 +1,13 @@
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /** Reads TEAMMATES_<name>, falling back to the pre-rename GROKBOT_<name> so existing .env files keep working. */
 export const appEnv = (name: string): string | undefined => process.env[`TEAMMATES_${name}`] ?? process.env[`GROKBOT_${name}`];
 
 /** Default database file. Installs from before the rename keep using data/grokbot.db until it is renamed. */
 function defaultDbPath(): string {
-  const current = new URL('../../data/teammates.db', import.meta.url).pathname;
-  const legacy = new URL('../../data/grokbot.db', import.meta.url).pathname;
+  const current = fileURLToPath(new URL('../../data/teammates.db', import.meta.url));
+  const legacy = fileURLToPath(new URL('../../data/grokbot.db', import.meta.url));
   return !fs.existsSync(current) && fs.existsSync(legacy) ? legacy : current;
 }
 
