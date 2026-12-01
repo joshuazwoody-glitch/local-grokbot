@@ -9,5 +9,11 @@
     "start": "npm run start -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web"
   },
-  "engines": { "node": ">=22" }
+  "allowScripts": {
+    "better-sqlite3@13.0.3": false,
+    "esbuild@0.23.1": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true
+  },
+  "engines": { "node": ">=22.22.3" }
 }
