@@ -300,7 +300,7 @@ export async function consolidateBot(botId: string, opts: { upTo?: number } = {}
       { role: 'system', content: CONSOLIDATE_PROMPT },
       { role: 'user', content: `EXISTING MEMORIES:\n${existing.length ? existing.map((t) => `- ${t}`).join('\n') : '(none)'}\n\nRECENT CONVERSATION:\n${transcript}` },
     ],
-    text: { format: { type: 'json_schema', name: 'memories', schema: SCHEMA, strict: true } },
+    ...(env.modelProvider === 'xai' ? { text: { format: { type: 'json_schema', name: 'memories', schema: SCHEMA, strict: true } } } : {}),
     reasoning: { effort: 'low' },
     store: false,
   } as any);
