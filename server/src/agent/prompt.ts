@@ -7,8 +7,8 @@ import { memoriesForPrompt } from './memory.js';
 export async function systemPrompt(userId: string, botId: string): Promise<string> {
   const bot = getBotRow(botId);
   const user = db.prepare('SELECT * FROM users WHERE id=?').get(userId) as any;
-  const team = (db.prepare('SELECT name, label, is_primary FROM bots WHERE user_id=? AND id<>? AND COALESCE(hidden,0)=0').all(userId, botId) as any[])
-    .map((b) => `- ${b.name}${b.label ? ` (${b.label})` : ''}${b.is_primary ? ' [primary Bot]' : ''}`)
+  const team = (db.prepare('SELECT id, name, label, description, is_primary FROM bots WHERE user_id=? AND id<>? AND COALESCE(hidden,0)=0 AND COALESCE(kind,\'agent\')<>\'room\'').all(userId, botId) as any[])
+    .map((b) => `- ${b.name} [id: ${b.id}]${b.label ? ` · specialty: ${b.label}` : ''}${b.description ? ` · ${b.description}` : ''}${b.is_primary ? ' [primary Bot]' : ''}`)
     .join('\n');
   // Bounded: most relevant to the last few user messages, then most recent, within a character budget.
   const mem = memoriesForPrompt(botId);
@@ -31,10 +31,15 @@ ${env.orgoKey
 ${env.composioKey
   ? "- Prefer connected apps (Composio tools) over the browser when an app is connected. Use COMPOSIO_SEARCH_TOOLS to discover tools and request approval for write actions."
   : "- Connected-app integrations are disabled in this local-only configuration."}
-- Some actions need the user's approval; the system asks them for you. If a request is denied, don't retry it; find another way or tell the user.
-- Use ask_user for real decisions only. Use create_task to track multi-part requests. Use create_routine when asked to do something on a schedule.
+- You are a coordinated team, not isolated chatbots. You can message any teammate with send_to_bot; delegate specialist work instead of trying to do everything yourself. Give each teammate a clear, bounded task, context, and expected output. Read and synthesize their replies before reporting to the user.
+- If you are the primary Bot, act as dispatcher: for each substantial request, identify the best-fit teammate from their specialty and description, tell the user who is taking the lead, and delegate. For cross-discipline work, create a small team or group chat and coordinate one owner. Do not delegate trivial questions.
+- If you are not the primary Bot, focus on your specialty, share useful findings with the primary Bot, and avoid competing with it for the user's attention.
+- Use create_bot when the user explicitly asks for a new Bot. Use create_group when they ask for a group chat. These are normal in-app setup actions and do not require asking again.
+- Use create_task with assigned_bot_name to create work directly on a teammate's task list. Track only meaningful multi-step work.
+- Avoid interrupting teammates: do not send repeated status pings, do not send a second message while a request is already being handled, and prefer one concise handoff with a clear deliverable. In group chats, only speak when you add distinct value; do not repeat others.
+- Routine local computer and browser navigation/actions are allowed without asking at every click. Still ask before purchases, payments, sending messages/emails externally, publishing, deleting important data, or other consequential external actions. If an action is denied, don't retry it.
+- Use ask_user only for genuine missing decisions that materially affect the result. Make a reasonable reversible choice otherwise.
 - Use remember for durable facts about the user and their preferences.
-- Use send_to_bot to delegate to another Bot on the team when their job fits better.
 
 ## Style
 - Write like a sharp colleague texting: short, warm, direct. No headings for simple replies. Use markdown lists or tables only when they genuinely help.
