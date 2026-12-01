@@ -13,6 +13,9 @@ import { createSubagent, deleteSubagent, listSubagents } from './subagents.js';
 import { createRoom, postToRoom } from './rooms.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { homedir } from 'node:os';
 import { browserClick, browserNavigate, browserRead, browserScreenshot, browserType } from '../local-browser.js';
 
 export interface ToolCtx {
@@ -274,14 +277,24 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'save_file',
-    description: "Save a deliverable (report, notes, CSV, code, markdown) to your Library so the user can open and download it. Saved under /root/teammates/files/<your id>/ on your computer.",
+    description: "Save a deliverable (report, notes, CSV, code, markdown) to the user's local Grokbot files folder in local mode, or to the Bot's Library on its Orgo computer when cloud desktop mode is configured. File writes require user approval.",
     parameters: obj({ filename: { type: 'string', description: 'e.g. briefing-2026-11-09.md' }, content: { type: 'string' } }, ['filename', 'content']),
     activity: 'drafting_file',
     label: 'Saving notes',
     impl: async (a, ctx) => {
       const name = String(a.filename).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'file.txt';
+      const content = String(a.content ?? '');
+      if (Buffer.byteLength(content, 'utf8') > 2 * 1024 * 1024) throw new Error('Local file saves are limited to 2 MB per file.');
+      if (!env.orgoKey) {
+        const dataRoot = process.env.LOCALAPPDATA || path.join(homedir(), 'AppData', 'Local');
+        const dir = path.join(dataRoot, 'LocalGrokbot', 'files', ctx.botId.replace(/[^a-zA-Z0-9_-]/g, '_'));
+        await fs.mkdir(dir, { recursive: true });
+        const destination = path.join(dir, name);
+        await fs.writeFile(destination, content, { encoding: 'utf8', flag: 'w' });
+        return { output: JSON.stringify({ ok: true, path: destination, bytes: Buffer.byteLength(content, 'utf8') }), summary: `Saved ${name} locally` };
+      }
       const dir = `${BOX_ROOT}/files/${ctx.botId}`;
-      const b64 = Buffer.from(String(a.content), 'utf8').toString('base64');
+      const b64 = Buffer.from(content, 'utf8').toString('base64');
       // Chunk the base64 so very large files don't exceed a single command's size.
       await onScreen(ctx, async (c, s) => {
         await orgo.bash(c, s, `mkdir -p ${dir} && : > ${dir}/${name}.b64`, 30);
@@ -586,7 +599,7 @@ export const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
 
 const ORGO_ONLY_TOOLS = new Set([
   'computer_screenshot', 'computer_click', 'computer_type', 'computer_key',
-  'computer_scroll', 'computer_drag', 'open_browser', 'save_file', 'shell',
+  'computer_scroll', 'computer_drag', 'open_browser', 'shell',
 ]);
 
 export function functionSchemas() {
