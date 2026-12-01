@@ -531,16 +531,37 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'create_bot',
+    description: "Create a new specialist Bot on the user's team when explicitly requested. Give it a clear name, specialty label, description, and useful standing instructions. It appears in the sidebar.",
+    parameters: obj({ name: { type: 'string' }, label: { type: 'string' }, description: { type: 'string' }, instructions: { type: 'string' } }, ['name', 'label', 'description']),
+    activity: 'working',
+    label: 'Creating a teammate',
+    impl: async (a, ctx) => {
+      const name = String(a.name ?? '').trim().slice(0, 60);
+      const label = String(a.label ?? '').trim().slice(0, 60);
+      if (!name || !label) return { output: 'A new Bot needs a name and specialty.' };
+      if (botByName(ctx.userId, name)) return { output: `A Bot named "${name}" already exists. Choose another name.` };
+      const id = newId('bot');
+      db.prepare('INSERT INTO bots(id,user_id,name,label,description,instructions,avatar_shape,avatar_color,mode,is_primary,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(id, ctx.userId, name, label, String(a.description ?? '').slice(0, 500), String(a.instructions ?? '').slice(0, 8000), 'blob', 'blue', 'personal', 0, now(), now());
+      hub.emit(ctx.userId, { type: 'roster' });
+      return { output: JSON.stringify({ ok: true, bot_id: id, name, specialty: label }), summary: `Created ${name} · ${label}` };
+    },
+  },
+  {
     name: 'create_task',
-    description: 'Track a piece of work the user asked for as a task (use one per request when asked for several things at once).',
-    parameters: obj({ title: { type: 'string' } }, ['title']),
+    description: 'Create a tracked task for yourself or assign it directly to another Bot on the same team. When assigned, the teammate receives the task and starts working on it.',
+    parameters: obj({ title: { type: 'string' }, assigned_bot_name: { type: 'string', description: 'Optional teammate name. Omit to assign to yourself.' } }, ['title']),
     activity: 'working',
     label: 'Making a task',
     impl: async (a, ctx) => {
+      const target = a.assigned_bot_name ? botByName(ctx.userId, String(a.assigned_bot_name)) : getBotRow(ctx.botId);
+      if (!target || target.kind === 'room' || target.hidden) return { output: 'That teammate is not available to receive a task.' };
       const id = newId('task');
-      db.prepare("INSERT INTO tasks(id,bot_id,title,state,created_at,updated_at) VALUES (?,?,?,'working',?,?)").run(id, ctx.botId, a.title, now(), now());
-      hub.emit(ctx.userId, { type: 'tasks', botId: ctx.botId });
-      return { output: JSON.stringify({ task_id: id }) };
+      db.prepare("INSERT INTO tasks(id,bot_id,title,state,created_at,updated_at) VALUES (?,?,?,'working',?,?)").run(id, target.id, String(a.title).slice(0, 240), now(), now());
+      hub.emit(ctx.userId, { type: 'tasks', botId: target.id });
+      if (target.id !== ctx.botId) ctx.enqueueBotMessage(ctx.botId, target.id, `New assigned task: ${String(a.title)}. Please work on it, update its task status when complete, and send your result to ${getBotRow(ctx.botId).name}.`, ctx.depth + 1);
+      return { output: JSON.stringify({ task_id: id, assigned_to: target.name }), summary: target.id === ctx.botId ? 'Created your task' : `Assigned task to ${target.name}` };
     },
   },
   {
