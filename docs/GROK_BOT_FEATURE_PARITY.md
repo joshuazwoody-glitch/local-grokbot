@@ -21,6 +21,9 @@ This is an implementation audit of the public Grok Bot guides, mapped to this in
 | Starter skill packs | Added in this branch | Deep Research, Coding Partner and PC Helper templates can be added to any Bot and then customized. |
 | Bot data export | Added in this branch | Download a JSON backup containing the Bot profile, all retained transcript rows, memories, skills, routines and tasks. API keys and login secrets are excluded. |
 | Runtime diagnostics | Added in this branch | Settings checks local database integrity, Ollama reachability and model presence, plus whether optional Composio and Orgo services are configured. |
+| Cloud model quick switcher | Added in this branch | Settings can switch between Ollama, xAI, Gemini, OpenRouter and DeepSeek. Cloud API keys are encrypted at rest using the server session secret; each provider requires its own key. |
+| Per-Bot local browser screen | Added in this branch | Each Bot's persistent Chrome profile can be opened in a screen viewer with watch/control mode, navigation, mouse clicks and text entry. This is a browser workspace, not a full isolated desktop. |
+| Calendar connection shortcut | Added in this branch | Opens the connected-app picker filtered for calendar services. Google Calendar or Outlook access requires Composio and an authorized account; Bots can then use the connected app tools in chat. This does not pair the phone itself. |
 | Pause, resume, run, and delete scheduled routines | Available | Existing routine controls and chat tools. |
 | Tasks and approvals | Available | Existing task tracking and approval cards. |
 
@@ -28,7 +31,7 @@ This is an implementation audit of the public Grok Bot guides, mapped to this in
 
 | Capability | Current limitation |
 | --- | --- |
-| Full desktop per Bot, live watch, and take-over | Not implemented in the local Windows runtime yet. Planned WSL2 Linux desktop sessions with separate Bot users/workspaces. |
+| Full operating-system desktop per Bot | Not implemented in the local Windows runtime. The new local viewer controls each Bot's separate Chrome profile, but it does not provide a full Linux/Windows desktop or a strong security boundary. Dedicated WSL2/VM desktop sessions remain planned. |
 | Realtime voice chat and voice memos | Current local profile supports composer dictation only; realtime voice still depends on xAI services. |
 | Connected apps and app actions | Requires Composio and the relevant third-party account connection. |
 | App-event triggers | Requires Composio; unavailable in an offline-only install. |
