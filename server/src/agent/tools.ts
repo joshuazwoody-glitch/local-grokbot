@@ -469,10 +469,16 @@ export const TOOLS: ToolDef[] = [
 export const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
 
 export function functionSchemas() {
-  const available = env.orgoKey ? TOOLS : TOOLS.filter((t) => ![
-    'computer_screenshot', 'computer_click', 'computer_type', 'computer_key',
-    'computer_scroll', 'computer_drag', 'open_browser', 'save_file', 'shell',
-  ].includes(t.name));
+  const available = TOOLS.filter((t) => {
+    // Never advertise cloud-computer tools in local-only mode.
+    if (!env.orgoKey && [
+      'computer_screenshot', 'computer_click', 'computer_type', 'computer_key',
+      'computer_scroll', 'computer_drag', 'open_browser', 'save_file', 'shell',
+    ].includes(t.name)) return false;
+    // App connection discovery requires a Composio project key.
+    if (!env.composioKey && t.name === 'request_app_connection') return false;
+    return true;
+  });
   return available.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters }));
 }
 
