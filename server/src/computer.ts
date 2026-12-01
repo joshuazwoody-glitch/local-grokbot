@@ -3,6 +3,7 @@ import { env } from './env.js';
 import { hub } from './lib/hub.js';
 import { orgo, OrgoError } from './orgo.js';
 import { getLive } from './store.js';
+import { ensureLocalDesktop, ensureLocalDistro, stopLocalDistro } from './local-desktop.js';
 import type { ComputerState } from './types.js';
 
 /**
@@ -57,7 +58,7 @@ export function computerState(userId: string): ComputerState {
     orgoId: r.orgo_id,
     error: r.error,
     screens,
-    desktopAvailable: Boolean(env.orgoKey),
+    desktopAvailable: Boolean(env.orgoKey || env.localDesktopEnabled),
     appsAvailable: Boolean(env.composioKey),
     voiceAvailable: env.modelProvider === 'xai' && Boolean(env.xaiKey),
   };
@@ -87,13 +88,19 @@ function mapStatus(s: string): ComputerState['status'] {
 
 /** Make sure the user's box exists and is running. Returns the Orgo computer UUID. */
 export function ensureComputer(userId: string): Promise<string> {
-  if (!env.orgoKey) throw new Error('Computer access is not configured. This build is running without Orgo; local desktop support is a separate unfinished step.');
+  if (!env.orgoKey && !env.localDesktopEnabled) throw new Error('Computer access is not configured. Run the Windows installer to enable Bot-owned desktops.');
   const existing = inflight.get(userId);
   if (existing) return existing;
   const p = (async () => {
     await suspending.get(userId)?.catch(() => {});
     const r = rowFor(userId);
     try {
+      if (!env.orgoKey && env.localDesktopEnabled) {
+        setStatus(userId, 'starting');
+        await ensureLocalDistro();
+        setStatus(userId, 'running', { error: null });
+        return `local:${userId}`;
+      }
       if (!r.orgo_id) {
         await ensureWorkspace();
         setStatus(userId, 'creating');
@@ -165,6 +172,12 @@ async function prepareBox(id: string) {
 /** Get (or lease) this bot's screen on the box. */
 export async function screenFor(userId: string, botId: string): Promise<{ computerId: string; screenId: string }> {
   const computerId = await ensureComputer(userId);
+  if (computerId.startsWith('local:')) {
+    const desktop = await ensureLocalDesktop(userId, botId);
+    db.prepare('INSERT OR REPLACE INTO screens(bot_id,user_id,screen_id,last_used_at) VALUES (?,?,?,?)').run(botId, userId, String(desktop.port), now());
+    hub.emit(userId, { type: 'computer', state: computerState(userId) });
+    return { computerId: 'local', screenId: String(desktop.port) };
+  }
   await linkLegacyBoxRoot(computerId);
   const mine = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as any;
   if (mine) {
@@ -227,6 +240,13 @@ export function suspendComputer(userId: string, reason = 'manual'): Promise<void
   if (existing) return existing;
   const p = (async () => {
     const r = rowFor(userId);
+    if (!env.orgoKey && env.localDesktopEnabled) {
+      console.log(`[computer] suspend local WSL desktop distro user=${userId} reason=${reason}`);
+      setStatus(userId, 'suspending');
+      try { await stopLocalDistro(); setStatus(userId, 'suspended'); }
+      catch (e: any) { setStatus(userId, 'running', { error: String(e?.message ?? e) }); throw e; }
+      return;
+    }
     if (!r.orgo_id) return;
     console.log(`[computer] suspend user=${userId} computer=${r.orgo_id} reason=${reason}`);
     setStatus(userId, 'suspending');
