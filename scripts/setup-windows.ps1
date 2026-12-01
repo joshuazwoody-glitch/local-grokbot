@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 Write-Host ""
 Write-Host "Local Grokbot - Windows setup" -ForegroundColor Cyan
-Write-Host "This installs Node.js and Ollama, downloads a local model, and builds the app."
+Write-Host "This installs Node.js, Ollama, offline Whisper dictation, downloads local models, and builds the app."
 Write-Host "No xAI, Orgo, or Composio API keys are required for local chat."
 
 function Find-Command([string]$Name) { return [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
@@ -31,6 +31,28 @@ if (-not (Find-Command "ollama")) {
   Refresh-Path
 }
 if (-not (Find-Command "ollama")) { throw "Ollama is not on PATH yet. Reopen Windows and run setup again." }
+
+if (-not (Find-Command "py")) {
+  Write-Host "Installing Python 3.11 for offline dictation..."
+  winget install --exact --id Python.Python.3.11 --accept-package-agreements --accept-source-agreements
+  Assert-NativeSuccess "Python installation"
+  Refresh-Path
+}
+if (-not (Find-Command "py")) { throw "Python Launcher (py) was not found. Install Python 3.11, then run setup again." }
+py -3.11 --version
+Assert-NativeSuccess "Python 3.11 check"
+if (-not (Test-Path ".venv-whisper\Scripts\python.exe")) {
+  Write-Host "Creating the private offline-dictation environment..."
+  py -3.11 -m venv .venv-whisper
+  Assert-NativeSuccess "Whisper virtual environment"
+}
+$whisperPython = Join-Path $PWD ".venv-whisper\Scripts\python.exe"
+Write-Host "Installing offline Whisper speech recognition..."
+& $whisperPython -m pip install --disable-pip-version-check --upgrade "faster-whisper==1.2.1" "av<19"
+Assert-NativeSuccess "Offline Whisper installation"
+Write-Host "Downloading the multilingual Whisper base model for offline dictation..."
+& $whisperPython "scripts\local-whisper.py" --warmup
+Assert-NativeSuccess "Offline Whisper model download"
 
 $ollamaVersionText = (ollama --version 2>&1 | Out-String)
 $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\.[0-9]+\.[0-9]+')
