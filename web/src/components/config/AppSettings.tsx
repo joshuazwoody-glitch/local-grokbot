@@ -66,6 +66,64 @@ function PageHead({ title, sub }: { title: string; sub?: string }) {
   );
 }
 
+
+function UpdatesSection() {
+  const [update, setUpdate] = useState<Awaited<ReturnType<typeof configApi.checkUpdates>> | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateNote, setUpdateNote] = useState<string | null>(null);
+
+  const check = async () => {
+    setCheckingUpdate(true); setUpdateError(null); setUpdateNote(null);
+    try { setUpdate(await configApi.checkUpdates()); }
+    catch (e) { setUpdateError((e as Error).message); }
+    finally { setCheckingUpdate(false); }
+  };
+
+  const install = async () => {
+    if (!update?.updateAvailable) return;
+    setInstalling(true); setUpdateError(null); setUpdateNote('Preparing your update. Your conversations, Bots, settings, and local data will be kept. The server will briefly restart.');
+    try {
+      await configApi.installUpdate(update.latestCommit);
+      setUpdateNote('Update download started. Local Grokbot is restarting and will reload this page when it is ready.');
+      const reloadWhenReady = async () => {
+        try {
+          const response = await fetch('/api/health', { cache: 'no-store' });
+          if (response.ok) { window.location.reload(); return; }
+        } catch { /* server is restarting */ }
+        window.setTimeout(reloadWhenReady, 2500);
+      };
+      window.setTimeout(reloadWhenReady, 8000);
+    } catch (e) { setUpdateError((e as Error).message); setUpdateNote(null); setInstalling(false); }
+  };
+
+  return (
+    <section className="cfg-section">
+      <div className="cfg-section__label">App updates</div>
+      <div className="cfg-card">
+        <div className="cfg-row">
+          <div className="cfg-row__text">
+            <div className="cfg-row__title">Keep Local Grokbot up to date</div>
+            <div className="cfg-row__sub">Check GitHub and install the latest Windows build without downloading another ZIP.</div>
+          </div>
+          <button type="button" className="cfg-btn cfg-btn--secondary" disabled={checkingUpdate || installing} onClick={() => void check()}>{checkingUpdate ? 'Checking…' : 'Check for updates'}</button>
+        </div>
+        {update && <div className="cfg-row">
+          <div className="cfg-row__text">
+            <div className="cfg-row__title">{update.updateAvailable ? 'A new version is available' : 'You are up to date'}</div>
+            <div className="cfg-row__sub">{update.releaseNotes} · {update.branch} · {update.latestCommit.slice(0, 7)}</div>
+          </div>
+          {update.updateAvailable && <button type="button" className="cfg-btn cfg-btn--primary" disabled={installing} onClick={() => void install()}>{installing ? 'Updating…' : 'Install update & restart'}</button>}
+        </div>}
+        {updateNote && <div className="cfg-field__hint">{updateNote}</div>}
+        {updateError && <div className="cfg-error cfg-error--inset">{updateError}</div>}
+        <div className="cfg-field__hint">Updates replace application code only. The updater backs up the current code, keeps your .env, database, browser profiles and local files, and attempts to restore the previous version if installation fails. A short server restart is required.</div>
+      </div>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------------------
 
 function ThemeTile({ value, label, current, onPick }: { value: Theme; label: string; current: Theme; onPick: (t: Theme) => void }) {
@@ -123,6 +181,7 @@ function GeneralSection() {
           <div className="cfg-field__hint">Switching providers affects new model requests. Cloud API usage may cost money. No automatic cloud fallback is enabled.</div>
         </div>
       </section>
+      <UpdatesSection />
       <section className="cfg-section">
         <div className="cfg-section__label">Theme</div>
         <div className="theme-tiles" role="radiogroup" aria-label="Theme">
