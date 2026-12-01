@@ -21,8 +21,8 @@ if (-not (Find-Command "node")) {
   Refresh-Path
 }
 if (-not (Find-Command "node")) { throw "Node.js is not on PATH yet. Reopen Windows and run setup again." }
-$nodeMajor = [int]((node -p "process.versions.node.split('.')[0]").Trim())
-if ($nodeMajor -lt 22) { throw "Node.js 22 or newer is required. Found: $(node --version)" }
+$nodeVersion = [version]((node -p "process.versions.node").Trim())
+if ($nodeVersion -lt [version]"22.22.3") { throw "Node.js 22.22.3 or newer is required. Found: $(node --version). Update Node.js, then retry." }
 
 if (-not (Find-Command "ollama")) {
   Write-Host "Installing Ollama..."
@@ -83,8 +83,10 @@ catch {
 Write-Host "Downloading qwen3:4b (this may take a while)..."
 ollama pull qwen3:4b
 Assert-NativeSuccess "Model download"
-Write-Host "Installing project dependencies..."
-npm ci
+Write-Host "Installing project dependencies with npm 11 (the approved prebuilt SQLite binary is used; no C++ build tools are needed)..."
+npx --yes npm@11 --version
+Assert-NativeSuccess "npm 11 bootstrap"
+npx --yes npm@11 ci
 Assert-NativeSuccess "Dependency installation"
 Write-Host "Building the app..."
 npm run build
