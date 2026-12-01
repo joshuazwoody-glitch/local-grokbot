@@ -68,25 +68,31 @@ function PageHead({ title, sub }: { title: string; sub?: string }) {
 
 
 function UpdatesSection() {
-  const [update, setUpdate] = useState<Awaited<ReturnType<typeof configApi.checkUpdates>> | null>(null);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
-  const [updateError, setUpdateError] = useState<string | null>(null);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [latestVersion, setLatestVersion] = useState<string | null>(null);
 
-  const check = async () => {
-    setCheckingUpdate(true); setUpdateError(null); setUpdateNote(null);
-    try { setUpdate(await configApi.checkUpdates()); }
-    catch (e) { setUpdateError((e as Error).message); }
-    finally { setCheckingUpdate(false); }
-  };
-
-  const install = async () => {
-    if (!update?.updateAvailable) return;
-    setInstalling(true); setUpdateError(null); setUpdateNote('Preparing your update. Your conversations, Bots, settings, and local data will be kept. The server will briefly restart.');
+  const checkAndInstall = async () => {
+    setChecking(true); setUpdateError(null); setUpdateNote('Checking GitHub for the latest version…');
     try {
-      await configApi.installUpdate(update.latestCommit);
-      setUpdateNote('Update download started. Local Grokbot is restarting and will reload this page when it is ready.');
+      const latest = await configApi.checkUpdates();
+      setLatestVersion(latest.latestCommit.slice(0, 7));
+      if (!latest.updateAvailable) {
+        setUpdateNote('You’re up to date. No update is needed.');
+        return;
+      }
+      setChecking(false);
+      setInstalling(true);
+      setUpdateNote(`Found an update (${latest.latestCommit.slice(0, 7)}). Installing it now. Your conversations, Bots, settings, and local desktop files will be kept. The app will briefly restart.`);
+      const result = await configApi.installUpdate(latest.latestCommit);
+      if (result.upToDate) {
+        setUpdateNote('GitHub already has the latest version installed. You’re up to date.');
+        setInstalling(false);
+        return;
+      }
+      setUpdateNote('Update started. Local Grokbot is restarting and will reload automatically.');
       const reloadWhenReady = async () => {
         try {
           const response = await fetch('/api/health', { cache: 'no-store' });
@@ -95,7 +101,12 @@ function UpdatesSection() {
         window.setTimeout(reloadWhenReady, 2500);
       };
       window.setTimeout(reloadWhenReady, 8000);
-    } catch (e) { setUpdateError((e as Error).message); setUpdateNote(null); setInstalling(false); }
+    } catch (e) {
+      setUpdateError((e as Error).message);
+      setUpdateNote(null);
+      setChecking(false);
+      setInstalling(false);
+    }
   };
 
   return (
@@ -105,25 +116,20 @@ function UpdatesSection() {
         <div className="cfg-row">
           <div className="cfg-row__text">
             <div className="cfg-row__title">Keep Local Grokbot up to date</div>
-            <div className="cfg-row__sub">Check GitHub and install the latest Windows build without downloading another ZIP.</div>
+            <div className="cfg-row__sub">One click checks GitHub and installs the latest version automatically.</div>
           </div>
-          <button type="button" className="cfg-btn cfg-btn--secondary" disabled={checkingUpdate || installing} onClick={() => void check()}>{checkingUpdate ? 'Checking…' : 'Check for updates'}</button>
+          <button type="button" className="cfg-btn cfg-btn--primary" disabled={checking || installing} onClick={() => void checkAndInstall()}>
+            {checking ? 'Checking GitHub…' : installing ? 'Installing update…' : 'Check for updates'}
+          </button>
         </div>
-        {update && <div className="cfg-row">
-          <div className="cfg-row__text">
-            <div className="cfg-row__title">{update.updateAvailable ? 'A new version is available' : 'You are up to date'}</div>
-            <div className="cfg-row__sub">{update.releaseNotes} · {update.branch} · {update.latestCommit.slice(0, 7)}</div>
-          </div>
-          {update.updateAvailable && <button type="button" className="cfg-btn cfg-btn--primary" disabled={installing} onClick={() => void install()}>{installing ? 'Updating…' : 'Install update & restart'}</button>}
-        </div>}
-        {updateNote && <div className="cfg-field__hint">{updateNote}</div>}
-        {updateError && <div className="cfg-error cfg-error--inset">{updateError}</div>}
-        <div className="cfg-field__hint">Updates replace application code only. The updater backs up the current code, keeps your .env, database, browser profiles and local files, and attempts to restore the previous version if installation fails. A short server restart is required.</div>
+        {latestVersion && <div className="cfg-field__hint">Latest GitHub commit: {latestVersion}</div>}
+        {updateNote && <div className="cfg-field__hint" role="status">{updateNote}</div>}
+        {updateError && <div className="cfg-error cfg-error--inset" role="alert">{updateError}</div>}
+        <div className="cfg-field__hint">The updater waits for active Bot tasks to finish, backs up application code, preserves your .env, conversations, settings, Bot desktops, browser profiles and files, then rebuilds and restarts the app. If installation fails, it attempts to restore the previous code. No separate ZIP download or manual restart is needed.</div>
       </div>
     </section>
   );
 }
-
 // ---------------------------------------------------------------------------
 
 function ThemeTile({ value, label, current, onPick }: { value: Theme; label: string; current: Theme; onPick: (t: Theme) => void }) {
