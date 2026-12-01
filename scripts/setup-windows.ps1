@@ -236,8 +236,24 @@ Assert-NativeSuccess "Model download ($ollamaModel)"
 Write-Host "Installing project dependencies with npm 11 (the approved prebuilt SQLite binary is used; no C++ build tools are needed)..."
 npx --yes npm@11 --version
 Assert-NativeSuccess "npm 11 bootstrap"
-npx --yes npm@11 ci
-Assert-NativeSuccess "Dependency installation"
+
+# Windows can temporarily lock native .node files (commonly by Defender/indexing or
+# a leftover Node process). Retry npm ci rather than failing the entire first-run setup.
+$dependenciesReady = $false
+$dependencyDelays = @(5, 12, 25)
+for ($attempt = 0; $attempt -le $dependencyDelays.Count; $attempt++) {
+  if ($attempt -gt 0) {
+    $delay = $dependencyDelays[$attempt - 1]
+    Write-Warning "Dependency installation was blocked. Retrying in $delay seconds (attempt $($attempt + 1)/$($dependencyDelays.Count + 1))..."
+    Start-Sleep -Seconds $delay
+  }
+  npx --yes npm@11 ci --no-audit --no-fund
+  if ($LASTEXITCODE -eq 0) { $dependenciesReady = $true; break }
+  Write-Warning "npm ci failed with exit code $LASTEXITCODE."
+}
+if (-not $dependenciesReady) {
+  throw "Dependency installation is being blocked by Windows (often a locked native SQLite file or antivirus scan). Close any running Local Grokbot/Node processes, wait for Windows Security to finish scanning this folder, then run INSTALL LOCAL GROKBOT.bat again. npm will reuse its download cache."
+}
 Write-Host "Building the app..."
 npm run build
 Assert-NativeSuccess "App build"
