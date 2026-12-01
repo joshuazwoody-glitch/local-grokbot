@@ -58,11 +58,12 @@ function ComputerCard({ bot }: { bot: Bot }) {
   const set = useStore((s) => s.set);
   const [shot, setShot] = useState<string | null>(null);
   const running = computer?.status === 'running';
+  const desktopAvailable = computer?.desktopAvailable !== false;
 
   // Refresh the thumbnail every ~4s while visible and awake. 204 = no screen yet.
   useEffect(() => {
     setShot(null);
-    if (!running) return;
+    if (!desktopAvailable || !running) return;
     let alive = true;
     let url: string | null = null;
     const load = async () => {
@@ -84,9 +85,15 @@ function ComputerCard({ bot }: { bot: Bot }) {
     load();
     const t = setInterval(load, 4000);
     return () => { alive = false; clearInterval(t); if (url) URL.revokeObjectURL(url); };
-  }, [bot.id, running]);
+  }, [bot.id, desktopAvailable, running]);
 
   const busy = computer?.status === 'starting' || computer?.status === 'resuming' || computer?.status === 'creating';
+  if (!desktopAvailable) return (
+    <div className="panel-card">
+      <div className="panel-empty">Full desktop viewing and control are not included in this local build. Your Bot can still use its separate local Chrome browser when you ask it to browse in chat.</div>
+    </div>
+  );
+
   return (
     <div className="panel-card">
       <div className="panel-row panel-row--computer" role="button" tabIndex={0} onClick={() => set({ viewerOpen: true })} onKeyDown={(e) => { if (e.key === 'Enter') set({ viewerOpen: true }); }}>
@@ -121,6 +128,7 @@ export function DetailsPanel() {
   const set = useStore((s) => s.set);
   const [tab, setTab] = useState<'activity' | 'tasks' | 'library'>('activity');
   const [hideSuggested, setHideSuggested] = useState(() => prefGet('hideSuggested') === '1');
+  const computer = useStore((s) => s.computer);
   if (!bot) return null;
 
   const addSlack = async () => {
@@ -169,7 +177,7 @@ export function DetailsPanel() {
                 <MembersCard room={bot} />
               </section>
             )}
-            {bot.kind !== 'room' && !hideSuggested && (
+            {bot.kind !== 'room' && !hideSuggested && computer?.appsAvailable !== false && (
               <section>
                 <div className="section-label section-label--row">
                   <span>Suggested</span>
@@ -192,7 +200,9 @@ export function DetailsPanel() {
                 </section>
                 <section>
                   <div className="section-label">Voice chat</div>
-                  <VoiceSettings bot={bot} />
+                  {computer?.voiceAvailable === false ? (
+                    <div className="panel-card"><div className="panel-empty">Realtime voice and voice previews require the xAI voice service. Local composer dictation is available with Whisper.</div></div>
+                  ) : <VoiceSettings bot={bot} />}
                 </section>
               </>
             )}
