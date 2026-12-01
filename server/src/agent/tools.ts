@@ -50,6 +50,7 @@ const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
 
 async function shot(ctx: ToolCtx, caption: string): Promise<ToolResult> {
   if (!env.orgoKey && env.localDesktopEnabled) {
+    await screenFor(ctx.userId, ctx.botId);
     const s = await localDesktopScreenshot(ctx.botId);
     return {
       output: [
@@ -150,7 +151,7 @@ export const TOOLS: ToolDef[] = [
     activity: 'on_its_computer',
     label: 'Clicking on screen',
     impl: async (a, ctx) => {
-      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopClick(ctx.botId, a.x, a.y, a.button ?? 'left', !!a.double);
+      if (!env.orgoKey && env.localDesktopEnabled) { await screenFor(ctx.userId, ctx.botId); await localDesktopClick(ctx.botId, a.x, a.y, a.button ?? 'left', !!a.double); }
       else await onScreen(ctx, (c, s) => orgo.click(c, s, { x: a.x, y: a.y, button: a.button ?? 'left', double: !!a.double }));
       return shot(ctx, `Clicked (${a.x}, ${a.y}).`);
     },
@@ -163,7 +164,7 @@ export const TOOLS: ToolDef[] = [
     label: 'Typing',
     impl: async (a, ctx) => {
       const text = String(a.text);
-      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopType(ctx.botId, text);
+      if (!env.orgoKey && env.localDesktopEnabled) { await screenFor(ctx.userId, ctx.botId); await localDesktopType(ctx.botId, text); }
       else for (let i = 0; i < text.length; i += 1500) await onScreen(ctx, (c, s) => orgo.type(c, s, text.slice(i, i + 1500)));
       return shot(ctx, `Typed ${text.length} characters.`);
     },
@@ -176,7 +177,7 @@ export const TOOLS: ToolDef[] = [
     label: 'Pressing keys',
     impl: async (a, ctx) => {
       const keys = String(a.keys).split('+').map((k) => (k.length === 1 ? k.toLowerCase() : k)).join('+');
-      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopKey(ctx.botId, keys);
+      if (!env.orgoKey && env.localDesktopEnabled) { await screenFor(ctx.userId, ctx.botId); await localDesktopKey(ctx.botId, keys); }
       else await onScreen(ctx, (c, s) => orgo.key(c, s, keys));
       return shot(ctx, `Pressed ${keys}.`);
     },
@@ -188,7 +189,7 @@ export const TOOLS: ToolDef[] = [
     activity: 'on_its_computer',
     label: 'Scrolling',
     impl: async (a, ctx) => {
-      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopScroll(ctx.botId, a.x, a.y, a.direction, a.amount ?? 3);
+      if (!env.orgoKey && env.localDesktopEnabled) { await screenFor(ctx.userId, ctx.botId); await localDesktopScroll(ctx.botId, a.x, a.y, a.direction, a.amount ?? 3); }
       else await onScreen(ctx, (c, s) => orgo.scroll(c, s, { x: a.x, y: a.y, direction: a.direction, amount: a.amount ?? 3 }));
       return shot(ctx, `Scrolled ${a.direction}.`);
     },
@@ -200,7 +201,7 @@ export const TOOLS: ToolDef[] = [
     activity: 'on_its_computer',
     label: 'Dragging',
     impl: async (a, ctx) => {
-      if (!env.orgoKey && env.localDesktopEnabled) await localDesktopDrag(ctx.botId, a.start_x, a.start_y, a.end_x, a.end_y);
+      if (!env.orgoKey && env.localDesktopEnabled) { await screenFor(ctx.userId, ctx.botId); await localDesktopDrag(ctx.botId, a.start_x, a.start_y, a.end_x, a.end_y); }
       else await onScreen(ctx, (c, s) => orgo.drag(c, s, a));
       return shot(ctx, 'Dragged.');
     },
@@ -277,6 +278,7 @@ export const TOOLS: ToolDef[] = [
     impl: async (a, ctx) => {
       const url = String(a.url).replace(/'/g, '%27');
       if (!env.orgoKey && env.localDesktopEnabled) {
+        await screenFor(ctx.userId, ctx.botId);
         await localDesktopOpenBrowser(ctx.botId, url);
         return shot(ctx, `Opened ${a.url} in your Bot desktop browser.`);
       }
