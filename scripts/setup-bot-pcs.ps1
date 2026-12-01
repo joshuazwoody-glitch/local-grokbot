@@ -30,7 +30,8 @@ if ($distros -notcontains $Distro) {
   foreach ($attempt in $downloadAttempts) {
     Write-Host "Trying Debian installation using $($attempt.Label)..."
     $ErrorActionPreference = 'Continue'
-    $installOutput = (& wsl.exe @($attempt.Args) 2>&1 | Out-String)
+    $wslArgs = $attempt.Args
+    $installOutput = (& wsl.exe @wslArgs 2>&1 | Out-String)
     $installExitCode = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     if ($installExitCode -eq 0) { break }
