@@ -27,7 +27,7 @@ The first setup needs internet to download software, dependencies, and models. O
 - The launcher checks that Ollama is responding and that the configured model is present, starts the app in the background, waits for the local health endpoint, then opens the browser.
 - Every Bot gets its own persistent Linux desktop session in WSL2: a separate Linux account and home folder, XFCE desktop, Chromium profile, Downloads/Documents/Desktop folders, and its own screen/remote-control port.
 - The Computer viewer streams the actual Linux desktop through an authenticated noVNC relay. Watch mode is view-only; Take control enables your mouse and keyboard.
-- Bots can use their own PC too: screenshot, click, type, key presses, scrolling, dragging, and opening Chromium. Mutating Bot actions still use the existing approval policy.
+- Bots can use their own PC too: screenshot, click, type, key presses, scrolling, dragging, opening Chromium, and running approved terminal commands as their own unprivileged Linux account (no sudo). Mutating Bot actions still use the existing approval policy.
 - A built-in `web_search` tool queries DuckDuckGo's public HTML search endpoint and returns up to eight linked results; this needs an internet connection but no paid search API key.
 - Bots can navigate to HTTP/HTTPS sites, inspect page text, and capture screenshots through the local Chrome DevTools connection.
 - Browser navigation, opening Chrome, clicks, and text entry pause for user approval before they run; no browser actions are silently approved by default.
@@ -58,7 +58,7 @@ The next engineering milestones are real Windows end-to-end testing of the WSL2 
 
 ## Requirements
 
-- Windows 10/11 (64-bit x64)
+- Windows 10/11 (64-bit x64) with hardware virtualization enabled and WSL2 support
 - Windows Package Manager (winget)
 - Google Chrome (installed by setup)
 - Node.js 22.22.3 or newer
@@ -70,6 +70,7 @@ The next engineering milestones are real Windows end-to-end testing of the WSL2 
 
 - If setup says Node.js is not on PATH, close and reopen Windows Terminal or restart Windows, then double-click the installer again.
 - If Python setup fails, install Python 3.11 and ensure the Python Launcher (`py`) is available, then rerun setup.
+- If WSL2 setup fails, run `wsl --update`, ensure CPU virtualization is enabled, restart Windows if requested, then rerun the installer. The first Debian desktop install downloads several hundred MB of Linux packages.
 - If Ollama fails to start, open Ollama from the Start menu, wait for it to finish starting, then double-click the installer again.
 - If either model download fails, check your internet connection and run the installer again.
 - If dictation fails, rerun **INSTALL LOCAL GROKBOT.bat** so the private Whisper environment and model can be repaired.
