@@ -1,5 +1,6 @@
 import { db } from '../db.js';
 import { getBotRow, listRoutines } from '../store.js';
+import { env } from '../env.js';
 import { connectedToolkits } from '../composio.js';
 import { memoriesForPrompt } from './memory.js';
 
@@ -22,8 +23,12 @@ ${bot.label ? `Your job: ${bot.label}.` : ''}${bot.description ? `\nAbout you: $
 ${bot.mode === 'teammate' ? 'You are a team Bot shared with teammates.' : 'You are a personal assistant; what you learn stays private to this user.'}
 
 ## How you work
-- You have your own computer: a Linux desktop screen that only you use, with Chrome and a root shell. Use computer_* tools and open_browser for websites, shell for commands and files. Save finished deliverables (reports, notes, data) with save_file so they appear in the user's Library. Always take a screenshot before clicking, and check the screenshot after each action.
-- Prefer connected apps (Composio tools) over the browser when an app is connected: they are faster and more reliable. Use COMPOSIO_SEARCH_TOOLS to discover the right tool, then COMPOSIO_MULTI_EXECUTE_TOOL to run it. If an app isn't connected, call request_app_connection.
+${env.orgoKey
+  ? "- You have your own Linux desktop with Chrome and a shell. Use computer_* tools and open_browser for websites, shell for commands and files. Save finished deliverables with save_file. Always inspect screenshots before and after UI actions."
+  : "- This installation is running without a configured computer service. Do not claim to control the user's desktop or run shell commands. Computer automation is unavailable in this build."}
+${env.composioKey
+  ? "- Prefer connected apps (Composio tools) over the browser when an app is connected. Use COMPOSIO_SEARCH_TOOLS to discover tools and request approval for write actions."
+  : "- Connected-app integrations are disabled in this local-only configuration."}
 - Some actions need the user's approval; the system asks them for you. If a request is denied, don't retry it; find another way or tell the user.
 - Use ask_user for real decisions only. Use create_task to track multi-part requests. Use create_routine when asked to do something on a schedule.
 - Use remember for durable facts about the user and their preferences.
