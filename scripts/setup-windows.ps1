@@ -35,6 +35,19 @@ function Assert-LoopbackUrl([string]$Name, [string]$Value) {
     throw "$Name must be an http://localhost, http://127.0.0.1, or http://[::1] URL for this local-only setup."
   }
 }
+$wslCommand = Get-Command "wsl.exe" -ErrorAction SilentlyContinue
+if (-not $wslCommand) {
+  throw "WSL2 is required for Bot-owned desktops. Open PowerShell as Administrator and run: wsl --install --no-launch. Restart Windows if prompted, then rerun INSTALL LOCAL GROKBOT.bat."
+}
+$previousErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$wslStatusOutput = (& wsl.exe --status 2>&1 | Out-String)
+$wslStatusExitCode = $LASTEXITCODE
+$ErrorActionPreference = $previousErrorActionPreference
+if ($wslStatusExitCode -ne 0 -or $wslStatusOutput -match "Windows Subsystem for Linux is not installed") {
+  throw "WSL2 is not installed or not ready. Open PowerShell as Administrator and run: wsl --install --no-launch. Restart Windows if prompted, then rerun INSTALL LOCAL GROKBOT.bat."
+}
+
 if (-not (Find-Command "winget")) { throw "Windows Package Manager (winget) is required. Update App Installer from Microsoft Store, then retry." }
 if (-not (Find-Command "node")) {
   Write-Host "Installing Node.js LTS..."
