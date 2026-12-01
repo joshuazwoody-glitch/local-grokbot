@@ -338,6 +338,9 @@ api.get('/computer', async (c) => c.json({ computer: await refreshComputer(c.get
 
 api.post('/computer/ensure', (c) => {
   const userId = c.get('user').id;
+  if (!env.orgoKey) {
+    return c.json({ error: 'Full desktop control is not available in local Windows mode yet. Local Chrome automation is available in chat.' }, 501);
+  }
   ensureComputer(userId).catch((e) => console.warn('[computer] ensure failed', e.message));
   return c.json({ computer: computerState(userId) });
 });
