@@ -83,6 +83,13 @@ function ThemeTile({ value, label, current, onPick }: { value: Theme; label: str
 function GeneralSection() {
   const theme = useConfigUI((s) => s.theme);
   const setTheme = useConfigUI((s) => s.setTheme);
+  const [providerSettings, setProviderSettings] = useState<Awaited<ReturnType<typeof configApi.modelProvider>> | null>(null);
+  const [provider, setProvider] = useState<'ollama' | 'xai' | 'gemini' | 'openrouter' | 'deepseek'>('ollama');
+  const [providerModel, setProviderModel] = useState('qwen3:4b');
+  const [providerKey, setProviderKey] = useState('');
+  const [providerBusy, setProviderBusy] = useState(false);
+  const [providerNote, setProviderNote] = useState<string | null>(null);
+  const [providerError, setProviderError] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<Awaited<ReturnType<typeof configApi.diagnostics>> | null>(null);
   const [checking, setChecking] = useState(false);
   const [diagnosticError, setDiagnosticError] = useState<string | null>(null);
@@ -92,10 +99,30 @@ function GeneralSection() {
     catch (e) { setDiagnosticError((e as Error).message); }
     finally { setChecking(false); }
   }, []);
+  useEffect(() => { configApi.modelProvider().then((v) => { setProviderSettings(v); setProvider(v.provider); setProviderModel(v.model); }).catch((e) => setProviderError((e as Error).message)); }, []);
   useEffect(() => { void check(); }, [check]);
   return (
     <>
       <PageHead title="General" />
+      <section className="cfg-section">
+        <div className="cfg-section__label">AI model provider</div>
+        <div className="cfg-field__hint">Switch between your local model and cloud models. Cloud providers use their own API key; your key is stored encrypted on this server.</div>
+        <div className="cfg-card">
+          <label className="cfg-field"><span className="cfg-field__label">Provider</span>
+            <select className="text-input" value={provider} onChange={(e) => { const next = e.target.value as typeof provider; setProvider(next); const found = providerSettings?.providers.find((p) => p.id === next); if (found) setProviderModel(found.defaultModel); setProviderNote(null); }}>
+              <option value="ollama">Local · Ollama</option><option value="gemini">Google · Gemini</option><option value="openrouter">OpenRouter · many models</option><option value="deepseek">DeepSeek</option><option value="xai">xAI · Grok</option>
+            </select>
+          </label>
+          <label className="cfg-field"><span className="cfg-field__label">Model name</span><input className="text-input" value={providerModel} onChange={(e) => setProviderModel(e.target.value)} placeholder="Model identifier" /></label>
+          {provider !== 'ollama' && <label className="cfg-field"><span className="cfg-field__label">API key {providerSettings?.keyConfigured ? '(saved — leave blank to keep)' : ''}</span><input className="text-input" type="password" autoComplete="new-password" value={providerKey} onChange={(e) => setProviderKey(e.target.value)} placeholder={providerSettings?.keyConfigured ? '••••••••••••••••' : 'Paste provider API key'} /></label>}
+          <div className="cfg-editor__actions">
+            <button type="button" className="cfg-btn cfg-btn--primary" disabled={providerBusy || !providerModel.trim()} onClick={async () => { setProviderBusy(true); setProviderError(null); setProviderNote(null); try { const v = await configApi.saveModelProvider({ provider, model: providerModel, apiKey: providerKey || undefined }); setProviderSettings(v); setProviderKey(''); setProviderNote('Saved. New conversations will use this provider.'); } catch (e) { setProviderError((e as Error).message); } finally { setProviderBusy(false); } }}>{providerBusy ? 'Saving…' : 'Save provider'}</button>
+            <button type="button" className="cfg-btn cfg-btn--secondary" disabled={providerBusy || !providerSettings?.keyConfigured && provider !== 'ollama'} onClick={async () => { setProviderBusy(true); setProviderError(null); setProviderNote(null); try { const v = await configApi.saveModelProvider({ provider, model: providerModel, apiKey: providerKey || undefined }); setProviderSettings(v); setProviderKey(''); const test = await configApi.testModelProvider(); setProviderNote(`Connection successful · ${test.model}`); } catch (e) { setProviderError((e as Error).message); } finally { setProviderBusy(false); } }}>Save & test</button>
+          </div>
+          {providerNote && <div className="cfg-chip">{providerNote}</div>}{providerError && <div className="cfg-error">{providerError}</div>}
+          <div className="cfg-field__hint">Switching providers affects new model requests. Cloud API usage may cost money. No automatic cloud fallback is enabled.</div>
+        </div>
+      </section>
       <section className="cfg-section">
         <div className="cfg-section__label">Theme</div>
         <div className="theme-tiles" role="radiogroup" aria-label="Theme">
