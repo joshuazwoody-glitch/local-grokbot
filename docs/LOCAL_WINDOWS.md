@@ -7,7 +7,7 @@ This branch adds a guided Windows setup for the original Orgo Teammates / Grokbo
 1. Download the branch ZIP from [your local-grokbot fork](https://github.com/joshuazwoody-glitch/local-grokbot/archive/refs/heads/feature/local-windows-runtime.zip).
 2. Extract the ZIP to a normal folder (do not run it from inside the ZIP preview).
 3. Double-click **INSTALL LOCAL GROKBOT.bat**.
-4. Wait for Node.js, Ollama, Google Chrome, Python, the Qwen and Whisper models, dependencies, and the app build to finish. First setup takes longer because it downloads both local AI models.
+4. Wait for Node.js, Ollama, Google Chrome, Python, your configured Ollama model (Qwen 3 4B by default), the Whisper model, dependencies, and the app build to finish. First setup takes longer because it downloads the local AI models.
 5. Double-click **START LOCAL GROKBOT.bat** whenever you want to use it.
 6. Double-click **STOP LOCAL GROKBOT.bat** to stop the local server.
 
@@ -27,7 +27,7 @@ The first setup needs internet to download software, dependencies, and models. O
 - The launcher checks that Ollama is responding and that the configured model is present, starts the app in the background, waits for the local health endpoint, then opens the browser.
 - Local browser automation launches Google Chrome on this PC with a separate persistent profile for each Bot.
 - Bots can navigate to HTTP/HTTPS sites, inspect page text, and capture screenshots through the local Chrome DevTools connection.
-- Browser clicks and text entry pause for user approval before they run; no browser actions are silently approved by default.
+- Browser navigation, opening Chrome, clicks, and text entry pause for user approval before they run; no browser actions are silently approved by default.
 - The launcher reuses an already-running local instance rather than starting a duplicate server.
 - Server logs are written to `%LOCALAPPDATA%\LocalGrokbot\logs`.
 
