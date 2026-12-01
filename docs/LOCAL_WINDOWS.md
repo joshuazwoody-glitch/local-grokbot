@@ -26,6 +26,7 @@ The first setup needs internet to download software, dependencies, and models. O
 - Dependency installation uses npm 11's install-script policy. The reviewed esbuild scripts are allowed, while better-sqlite3's implicit source-build step is denied so its bundled native prebuild can be used without Visual Studio C++ Build Tools.
 - The launcher checks that Ollama is responding and that the configured model is present, starts the app in the background, waits for the local health endpoint, then opens the browser.
 - Local browser automation launches Google Chrome on this PC with a separate persistent profile for each Bot.
+- A built-in `web_search` tool queries DuckDuckGo's public HTML search endpoint and returns up to eight linked results; this needs an internet connection but no paid search API key.
 - Bots can navigate to HTTP/HTTPS sites, inspect page text, and capture screenshots through the local Chrome DevTools connection.
 - Browser navigation, opening Chrome, clicks, and text entry pause for user approval before they run; no browser actions are silently approved by default.
 - The launcher reuses an already-running local instance rather than starting a duplicate server.
