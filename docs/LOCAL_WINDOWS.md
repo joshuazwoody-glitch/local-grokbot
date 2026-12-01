@@ -31,10 +31,18 @@ The first setup needs internet to download software, dependencies, and models. O
 - Browser navigation, opening Chrome, clicks, and text entry pause for user approval before they run; no browser actions are silently approved by default.
 - The Bot can save approved deliverables (such as Markdown, text, CSV, or code files) locally under `%LOCALAPPDATA%\LocalGrokbot\files\<bot-id>`. Each file is limited to 2 MB; no Orgo computer or cloud Library is required.
 - The launcher reuses an already-running local instance rather than starting a duplicate server.
-- The existing computer panel explicitly explains that the Orgo desktop viewer is unavailable in local mode instead of offering a misleading wake action.
+- The local Computer settings page lists each Bot's separate persistent Chrome browser workspace. It is not a separate Windows/Linux desktop or an OS-level security boundary.
 - If an existing `.env` is present, setup validates that it selects Ollama, keeps the server on loopback, uses local app/server URLs, and has a sufficiently long session secret; it refuses unsafe or incomplete configuration rather than silently overwriting it.
 - The launcher supports the configured loopback host (`127.0.0.1`, `localhost`, or `::1`) when checking health and opening the app.
 - Server logs are written to `%LOCALAPPDATA%\LocalGrokbot\logs`.
+
+## Updating the Windows app
+
+Open **Settings → General → App updates** and choose **Check for updates**. If GitHub has a newer commit on `feature/local-windows-runtime`, choose **Install update & restart**. The updater downloads that exact commit, backs up the current application code, replaces the app files, installs dependencies, builds the web and server apps, then starts the app again. The browser page reloads when the local health endpoint is available.
+
+A short server restart is required; this is not a zero-downtime hot swap. The updater deliberately keeps `.env`, the `data` directory (SQLite conversations, Bots, memories, settings and connected-account records), `node_modules` until the new dependency install starts, the private Whisper environment, and the per-Bot Chrome profiles and Bot files under `%LOCALAPPDATA%\\LocalGrokbot`. Before replacing code it stores a code backup under `%LOCALAPPDATA%\\LocalGrokbot\\updates`; the updater attempts to restore that code and the prior dependencies if installation or build fails. Review `%LOCALAPPDATA%\\LocalGrokbot\\logs\\update.log` if an update fails. Keep the app folder writable and do not close Windows while the update is running.
+
+The updater currently supports the Windows local install and follows the public `feature/local-windows-runtime` branch. It requires internet access to reach GitHub. It does not update Ollama, Chrome, Python, or Windows itself.
 
 ## What is not local yet
 
