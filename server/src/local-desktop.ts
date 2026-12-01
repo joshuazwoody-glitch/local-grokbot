@@ -82,11 +82,11 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
     const xstartup = Buffer.from('#!/bin/sh\nunset SESSION_MANAGER\nunset DBUS_SESSION_BUS_ADDRESS\nexec dbus-launch --exit-with-session startxfce4\n').toString('base64');
     const rootScript = [
       `id -u ${quote(user)} >/dev/null 2>&1 || useradd --create-home --shell /bin/bash ${quote(user)}`,
-      `install -d -m 700 -o ${quote(user)} -g ${quote(user)} ${quote(home + '/.vnc')}`,
+      `chmod 700 ${quote(home)} && install -d -m 700 -o ${quote(user)} -g ${quote(user)} ${quote(home + '/.vnc')}`,
     ].join(' && ');
     await runWsl(['-d', DISTRO, '-u', 'root', '--', 'bash', '-lc', rootScript]);
     const userScript = [
-      'mkdir -p "$HOME/.vnc" "$HOME/Desktop" "$HOME/Documents" "$HOME/Downloads" "$HOME/.chromium-profile"',
+      'mkdir -p "$HOME/.vnc" "$HOME/Desktop" "$HOME/Documents" "$HOME/Downloads" "$HOME/.chromium-profile" "$HOME/.cache" "$HOME/.local/share/local-grokbot"',
       `printf '%s' ${quote(xstartup)} | base64 -d > "$HOME/.vnc/xstartup"`,
       'chmod 700 "$HOME/.vnc/xstartup"',
       `printf '%s\\n' ${quote(password)} | vncpasswd -f > "$HOME/.vnc/passwd"`,
@@ -112,7 +112,7 @@ async function asBot(botId: string, command: string, timeout = 30_000) {
 }
 
 export async function localDesktopScreenshot(botId: string) {
-  const file = `/tmp/local-grokbot-${linuxUser(botId)}.jpg`;
+  const file = `/home/${linuxUser(botId)}/.cache/local-grokbot-screen.jpg`;
   const base64 = await asBot(botId, `scrot -q 78 -o ${quote(file)} && base64 -w0 ${quote(file)}`, 20_000);
   return { base64, width: 1440, height: 900 };
 }
@@ -166,7 +166,7 @@ export async function localDesktopOpenBrowser(botId: string, address: string) {
   const url = new URL(address);
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only HTTP and HTTPS pages can be opened on the Bot desktop.');
   const encoded = Buffer.from(url.toString(), 'utf8').toString('base64');
-  await asBot(botId, `mkdir -p "$HOME/.chromium-profile"; nohup chromium --no-sandbox --user-data-dir="$HOME/.chromium-profile" --no-first-run --new-window "$(printf '%s' ${quote(encoded)} | base64 -d)" >/tmp/local-grokbot-chromium.log 2>&1 < /dev/null &`, 20_000);
+  await asBot(botId, `mkdir -p "$HOME/.chromium-profile"; nohup chromium --no-sandbox --user-data-dir="$HOME/.chromium-profile" --no-first-run --new-window "$(printf '%s' ${quote(encoded)} | base64 -d)" >"$HOME/.local/share/local-grokbot/chromium.log" 2>&1 < /dev/null &`, 20_000);
 }
 
 export async function localDesktopWriteFile(botId: string, filename: string, content: string) {
