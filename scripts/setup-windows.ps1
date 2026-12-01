@@ -25,8 +25,9 @@ if (Test-Path ".env") {
   if ($existing -notmatch "(?m)^MODEL_PROVIDER=ollama\s*$") { throw "An existing .env was found. Setup will not overwrite it. Back it up or move it, then retry." }
 } else {
   $secretBytes = New-Object byte[] 32
-  [Security.Cryptography.RandomNumberGenerator]::Fill($secretBytes)
-  $secret = [Convert]::ToHexString($secretBytes).ToLowerInvariant()
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  try { $rng.GetBytes($secretBytes) } finally { $rng.Dispose() }
+  $secret = ([BitConverter]::ToString($secretBytes)).Replace("-", "").ToLowerInvariant()
   @"
 MODEL_PROVIDER=ollama
 OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
