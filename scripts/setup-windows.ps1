@@ -121,7 +121,14 @@ catch {
 }
 $ollamaModel = "qwen3:4b"
 $existingEnv = Get-Content ".env" -Raw
-$modelMatch = [regex]::Match($existingEnv, '(?m)^OLLAMA_MODEL=(.+?)\s*
+$modelMatch = [regex]::Match($existingEnv, '(?m)^OLLAMA_MODEL=([^\r\n]+)')
+if ($modelMatch.Success) {
+  $ollamaModel = $modelMatch.Groups[1].Value.Trim().Trim('"').Trim("'")
+}
+if ([string]::IsNullOrWhiteSpace($ollamaModel)) { throw "OLLAMA_MODEL is empty in .env. Set it to a valid Ollama model name, then retry." }
+Write-Host "Downloading configured Ollama model: $ollamaModel (this may take a while)..."
+ollama pull $ollamaModel
+Assert-NativeSuccess "Model download ($ollamaModel)"
 Write-Host "Installing project dependencies with npm 11 (the approved prebuilt SQLite binary is used; no C++ build tools are needed)..."
 npx --yes npm@11 --version
 Assert-NativeSuccess "npm 11 bootstrap"
