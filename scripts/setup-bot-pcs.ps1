@@ -19,11 +19,25 @@ try { & wsl.exe --set-default-version 2 | Out-Null } catch { throw 'WSL2 could n
 $distros = @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "\x00", '').Trim() } | Where-Object { $_ })
 if ($distros -notcontains $Distro) {
   Write-Host 'Installing the Debian WSL2 environment. This is a one-time download...'
-  & wsl.exe --install --distribution $Distro --no-launch
-  if ($LASTEXITCODE -ne 0) { throw 'WSL could not install Debian. Restart Windows if prompted, then rerun INSTALL LOCAL GROKBOT.bat.' }
+  Write-Host 'Installing the Debian WSL2 environment. This is a one-time download...'
+  $installOutput = (& wsl.exe --install --distribution $Distro --no-launch 2>&1 | Out-String)
+  $installExitCode = $LASTEXITCODE
+  if ($installExitCode -ne 0) { throw "WSL could not install Debian (exit code $installExitCode). Output: $installOutput" }
+  if ($installOutput -match 'Changes will not be effective until the system is rebooted|restart.*required|reboot.*required') {
+    Write-Host ''
+    Write-Host 'Windows needs one more restart to finish registering Debian in WSL2.' -ForegroundColor Yellow
+    Write-Host 'Restart your PC, then run INSTALL LOCAL GROKBOT.bat again. Setup will resume.'
+    exit 3010
+  }
   Start-Sleep -Seconds 3
   $distros = @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "\x00", '').Trim() } | Where-Object { $_ })
-  if ($distros -notcontains $Distro) { throw 'Debian was downloaded but is not registered yet. Restart Windows, open Debian once from the Start menu if prompted, then rerun INSTALL LOCAL GROKBOT.bat.' }
+  if ($distros -notcontains $Distro) {
+    Write-Host 'Debian has been downloaded. Opening its first-run setup so Windows can register it...'
+    $debianApp = Get-Command 'debian.exe' -ErrorAction SilentlyContinue
+    if ($debianApp) { Start-Process -FilePath $debianApp.Source }
+    Write-Host 'If Debian asks you to create a Linux username and password, complete that one-time setup, close its window, then rerun INSTALL LOCAL GROKBOT.bat.'
+    exit 3010
+  }
 }
 Write-Host 'Ensuring Debian is running as a WSL2 virtualized distro...'
 & wsl.exe --set-version $Distro 2
