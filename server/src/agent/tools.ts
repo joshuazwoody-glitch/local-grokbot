@@ -705,7 +705,7 @@ export type Decision = 'allow' | 'ask' | 'block';
 const DISCOVERY_META_TOOLS = new Set(['COMPOSIO_SEARCH_TOOLS', 'COMPOSIO_GET_TOOL_SCHEMAS']);
 
 export function policyFor(userId: string, toolName: string, args: any): { decision: Decision; key: string; toolkit?: string; title: string } {
-  // Fail closed when desktop tools are unavailable; arbitrary shell remains Orgo-only.
+  // Fail closed when neither a local WSL2 PC nor an Orgo desktop is available.
   if (!env.orgoKey && !env.localDesktopEnabled && DESKTOP_TOOLS.has(toolName)) {
     return { decision: 'block', key: toolName, title: 'Unavailable in local mode' };
   }
