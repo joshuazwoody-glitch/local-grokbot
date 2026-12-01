@@ -22,7 +22,7 @@ This is an implementation audit of the public Grok Bot guides, mapped to this in
 | Bot data export | Added in this branch | Download a JSON backup containing the Bot profile, all retained transcript rows, memories, skills, routines and tasks. API keys and login secrets are excluded. |
 | Runtime diagnostics | Added in this branch | Settings checks local database integrity, Ollama reachability and model presence, plus whether optional Composio and Orgo services are configured. |
 | Cloud model quick switcher | Added in this branch | Settings can switch between Ollama, xAI, Gemini, OpenRouter and DeepSeek. Cloud API keys are encrypted at rest using the server session secret; each provider requires its own key. |
-| Per-Bot local browser screen | Added in this branch | Each Bot's persistent Chrome profile can be opened in a screen viewer with watch/control mode, navigation, mouse clicks and text entry. This is a browser workspace, not a full isolated desktop. |
+| Full per-Bot Linux desktop | Added in this branch | Each Bot gets a separate persistent Linux user/home, XFCE graphical desktop, Chromium profile, files, and VNC screen. The viewer supports watch/take-control; Bot tools can screenshot and operate its mouse/keyboard. Sessions share one WSL2 distro/kernel, so this is not VM-grade isolation. |
 | Calendar connection shortcut | Added in this branch | Opens the connected-app picker filtered for calendar services. Google Calendar or Outlook access requires Composio and an authorized account; Bots can then use the connected app tools in chat. This does not pair the phone itself. |
 | Pause, resume, run, and delete scheduled routines | Available | Existing routine controls and chat tools. |
 | Tasks and approvals | Available | Existing task tracking and approval cards. |
@@ -31,7 +31,7 @@ This is an implementation audit of the public Grok Bot guides, mapped to this in
 
 | Capability | Current limitation |
 | --- | --- |
-| Full operating-system desktop per Bot | Not implemented in the local Windows runtime. The new local viewer controls each Bot's separate Chrome profile, but it does not provide a full Linux/Windows desktop or a strong security boundary. Dedicated WSL2/VM desktop sessions remain planned. |
+| Independent virtual machine per Bot | Not implemented. The current Windows runtime provides a real separate Linux graphical session and user account per Bot inside one WSL2 Debian distro. The Bot home folders and processes are separated by Linux permissions, but sessions share a kernel and are not a strong security boundary. |
 | Realtime voice chat and voice memos | Current local profile supports composer dictation only; realtime voice still depends on xAI services. |
 | Connected apps and app actions | Requires Composio and the relevant third-party account connection. |
 | App-event triggers | Requires Composio; unavailable in an offline-only install. |
@@ -49,7 +49,7 @@ This is an implementation audit of the public Grok Bot guides, mapped to this in
 ## Design constraints and important differences
 
 - Local routines, check-ins, alarms, and timers cannot run while Windows is powered off or the local server is stopped. Missed alarms are delivered after the server starts again.
-- The planned per-Bot Linux desktops are separate workspaces and Linux users inside one WSL2 installation, not independent virtual machines. This is lighter, but weaker isolation than one VM per Bot.
+- The per-Bot Linux desktops are separate graphical sessions and Linux users inside one WSL2 installation, not independent virtual machines. This is lighter, but weaker isolation than one VM per Bot. The installer disables Windows-drive automount and Windows executable interop inside this distro.
 - A local Ollama model is not the Grok model. It may be slower, less capable, and may not support every tool-call pattern.
 - Web search and connected services still send requests to their respective providers; local mode does not mean every feature is offline.
 
