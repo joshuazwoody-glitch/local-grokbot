@@ -81,12 +81,3 @@ if (Test-Path $envPath) {
   [System.IO.File]::WriteAllText($envPath, $envText, [System.Text.UTF8Encoding]::new($false))
 } else { throw 'The .env file is missing. Run the main Windows installer first.' }
 Write-Host 'Bot-owned desktop runtime installed. Each Bot will receive its own Linux account, desktop session, and persistent home directory.' -ForegroundColor Green
-, 'LOCAL_DESKTOP_ENABLED=1') }
-  else { $content += [Environment]::NewLine + 'LOCAL_DESKTOP_ENABLED=1' }
-  if ($content -match '(?m)^LOCAL_DESKTOP_DISTRO=') { $content = [regex]::Replace($content, '(?m)^LOCAL_DESKTOP_DISTRO=.*
-Write-Host 'Bot-owned desktop runtime installed. Each Bot will receive its own Linux account, desktop session, and persistent home directory.' -ForegroundColor Green
-, 'LOCAL_DESKTOP_DISTRO=Debian') }
-  else { $content += [Environment]::NewLine + 'LOCAL_DESKTOP_DISTRO=Debian' }
-  [System.IO.File]::WriteAllText($envPath, $content, [System.Text.UTF8Encoding]::new($false))
-} else { throw 'The .env file is missing. Run the main Windows installer first.' }
-Write-Host 'Bot-owned desktop runtime installed. Each Bot will receive its own Linux account, desktop session, and persistent home directory.' -ForegroundColor Green
