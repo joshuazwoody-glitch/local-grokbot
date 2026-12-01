@@ -1,4 +1,5 @@
 import { db, now } from '../db.js';
+import { env } from '../env.js';
 import { newId } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
 import { orgo } from '../orgo.js';
@@ -468,7 +469,11 @@ export const TOOLS: ToolDef[] = [
 export const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
 
 export function functionSchemas() {
-  return TOOLS.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters }));
+  const available = env.orgoKey ? TOOLS : TOOLS.filter((t) => ![
+    'computer_screenshot', 'computer_click', 'computer_type', 'computer_key',
+    'computer_scroll', 'computer_drag', 'open_browser', 'save_file', 'shell',
+  ].includes(t.name));
+  return available.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters }));
 }
 
 // ---------- approvals policy ----------
