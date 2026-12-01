@@ -22,13 +22,14 @@ function installedCommit(): string {
 
 export async function checkForUpdate() {
   if (process.platform !== 'win32') throw new Error('One-click updates are currently supported by the Windows local installer only.');
-  const response = await fetch(`https://api.github.com/repos/${OWNER}/${REPOSITORY}/commits/${encodeURIComponent(BRANCH)}`, {
+  const response = await fetch(`https://api.github.com/repos/${OWNER}/${REPOSITORY}/commits?sha=${encodeURIComponent(BRANCH)}&per_page=1`, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'LocalGrokbot-Updater' },
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) throw new Error(`GitHub update check failed (HTTP ${response.status}). Try again later.`);
-  const data = await response.json() as { sha?: string; commit?: { message?: string }; html_url?: string };
-  if (!data.sha || !/^[a-f0-9]{40}$/i.test(data.sha)) throw new Error('GitHub returned an invalid latest commit.');
+  const commits = await response.json() as { sha?: string; commit?: { message?: string }; html_url?: string }[];
+  const data = commits[0];
+  if (!data?.sha || !/^[a-f0-9]{40}$/i.test(data.sha)) throw new Error('GitHub returned no valid commit for the update branch.');
   const current = installedCommit();
   return {
     currentCommit: current,
