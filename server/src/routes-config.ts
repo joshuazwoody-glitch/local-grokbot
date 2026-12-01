@@ -6,7 +6,7 @@ import './db-config.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
 import { requireUser, type AuthVars } from './lib/auth.js';
-import { getBotRow, listRoutines, listTasks } from './store.js';
+import { allLive, getBotRow, listRoutines, listTasks } from './store.js';
 import { BOX_ROOT, chromeProfilePattern, computerState, ensureComputer, linkLegacyBoxRoot } from './computer.js';
 import { orgo } from './orgo.js';
 import { runInBotQueue } from './agent/loop.js';
@@ -90,6 +90,8 @@ configApi.get('/updates/check', async (c) => {
 
 configApi.post('/updates/install', async (c) => {
   const body = await c.req.json().catch(() => ({})) as any;
+  const busyBots = allLive(c.get('user').id).filter((state) => state.isRunning || state.awaiting);
+  if (busyBots.length) return c.json({ error: `Wait for ${busyBots.length} Bot task(s) to finish before updating. Your active work has not been interrupted.` }, 409);
   try {
     const latest = await checkForUpdate();
     if (!latest.updateAvailable) return c.json({ ok: true, upToDate: true, latestCommit: latest.latestCommit });
