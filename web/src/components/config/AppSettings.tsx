@@ -278,7 +278,7 @@ function AppsSection() {
   const version = useStore((s) => s.connectionsVersion);
   const [apps, setApps] = useState<Toolkit[] | null>(null);
   useEffect(() => { configApi.connectedApps().then((r) => setApps(r.connectedApps ?? [])).catch(() => setApps([])); }, [version]);
-  const openApps = () => { useConfigUI.getState().closeAppSettings(); useStore.getState().setModal('apps'); };
+  const openApps = (search?: string) => { useConfigUI.getState().closeAppSettings(); if (search) window.history.replaceState(null, '', `${window.location.pathname}?connect=${encodeURIComponent(search)}`); useStore.getState().setModal('apps'); };
   return (
     <>
       <PageHead title="Connected apps" sub="Apps your Bots can use for you, like email, calendar and docs." />
@@ -289,10 +289,10 @@ function AppsSection() {
               <div className="cfg-row__title">{apps === null ? 'Checking…' : apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'} connected` : 'No apps connected yet'}</div>
               <div className="cfg-row__sub">Bots ask before doing anything that changes data in an app.</div>
             </div>
-            <button type="button" className="cfg-btn cfg-btn--secondary" onClick={openApps}>Connect calendar</button>
+            <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => openApps('calendar')}>Connect calendar</button>
             <button type="button" className="cfg-btn cfg-btn--primary" onClick={openApps}>{apps?.length ? 'Manage apps' : 'Connect apps'}</button>
           </div>
-          <div className="cfg-field__hint">In the app picker, search for Google Calendar or Outlook and authorize access. Then ask a Bot to read your upcoming events or help plan your day. This connects your calendar account; it does not pair the phone itself.</div>
+          <div className="cfg-field__hint">Choose Google Calendar or Outlook from the filtered results and authorize access. Then ask a Bot: “What’s on my calendar today?” This connects your calendar account; it does not pair the phone itself.</div>
           {apps?.map((a) => (
             <div key={a.slug} className="cfg-row">
               <ToolkitLogo name={a.name} logo={a.logo} size={28} radius={7} />
