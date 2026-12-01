@@ -48,7 +48,11 @@ The updater currently supports the Windows local install and follows the public 
 
 ## What is not local yet
 
-Alarms and timers are software reminders, not guaranteed audible Windows alarms. They need the local server to be running; if Windows is asleep or the server is stopped, overdue reminders are delivered after the app starts again.\n\nThe Bot PCs are separate Linux user accounts and graphical sessions inside one Debian WSL2 distribution. Each Bot has a separate home directory, desktop session, Chromium profile and files. This is a practical lightweight workspace, not one full virtual machine per Bot: all Bot sessions share the WSL2 Linux kernel and distro, so it is not a strong security boundary against a compromised kernel or root-level process. Windows host drives and Windows executable interop are disabled inside the distro by setup. The Windows PC must be awake for local desktops to run.\n\nRealtime voice calls and voice previews still use xAI and are disabled in local mode. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
+Alarms and timers are software reminders, not guaranteed audible Windows alarms. They need the local server to be running; if Windows is asleep or the server is stopped, overdue reminders are delivered after the app starts again.
+
+The Bot PCs are separate Linux user accounts and graphical sessions inside one Debian WSL2 distribution. Each Bot has a separate home directory, desktop session, Chromium profile and files. This is a practical lightweight workspace, not one full virtual machine per Bot: all Bot sessions share the WSL2 Linux kernel and distro, so it is not a strong security boundary against a compromised kernel or root-level process. Windows host drives and Windows executable interop are disabled inside the distro by setup. The Windows PC must be awake for local desktops to run.
+
+Realtime voice calls and voice previews still use xAI and are disabled in local mode. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
 
 The next engineering milestones are real Windows end-to-end testing of the WSL2 desktop relay and Bot automation, native Windows notifications and audible alarm support, stronger per-Bot VM isolation, a proper signed Windows installer, and end-to-end tests. See [the Grok Bot feature-parity audit](GROK_BOT_FEATURE_PARITY.md) for the full capability gap list. Do not treat the current batch files as a standalone installer package.
 
