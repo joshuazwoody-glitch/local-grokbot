@@ -153,6 +153,15 @@ export async function localDesktopDrag(botId: string, startX: number, startY: nu
   await asBot(botId, `xdotool mousemove --sync ${sx} ${sy} mousedown 1 mousemove --sync --duration 0.5 ${ex} ${ey} mouseup 1`);
 }
 
+export async function localDesktopShell(botId: string, command: string, timeoutSeconds = 120) {
+  if (!command.trim()) throw new Error('Command cannot be empty.');
+  const timeout = Math.max(1, Math.min(290, Math.trunc(timeoutSeconds)));
+  const wrapped = `set +e; ( ${command}\n ); __lg_status=$?; printf '\\n__LOCAL_GROKBOT_EXIT__=%s\\n' "$__lg_status"; exit 0`;
+  const output = await asBot(botId, `${wrapped} 2>&1`, (timeout + 5) * 1000);
+  const match = output.match(/\\n__LOCAL_GROKBOT_EXIT__=(\\d+)\\s*$/);
+  return { exit_code: match ? Number(match[1]) : 0, output: (match ? output.slice(0, match.index) : output).slice(-20_000) };
+}
+
 export async function localDesktopOpenBrowser(botId: string, address: string) {
   const url = new URL(address);
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only HTTP and HTTPS pages can be opened on the Bot desktop.');
