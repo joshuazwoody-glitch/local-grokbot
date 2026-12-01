@@ -45,7 +45,7 @@ try {
   $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 3
   if ($health.ok -and $health.provider -eq "ollama") {
     Write-Host "Local Grokbot is already running."
-    if (-not $NoOpen) { if (-not $NoOpen) { Start-Process $baseUrl } }
+    if (-not $NoOpen) { if (-not $NoOpen) { if (-not $NoOpen) { Start-Process $baseUrl } } }
     exit 0
   }
 } catch {}
@@ -81,4 +81,4 @@ Write-Host ""
 Write-Host "Local Grokbot is running at $baseUrl" -ForegroundColor Green
 Write-Host "Server logs: $logDir"
 Write-Host "Use STOP LOCAL GROKBOT.bat to shut it down."
-Start-Process $baseUrl
+if (-not $NoOpen) { Start-Process $baseUrl }
