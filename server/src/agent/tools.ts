@@ -17,6 +17,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { browserClick, browserNavigate, browserRead, browserScreenshot, browserType } from '../local-browser.js';
+import { cancelAlarm, createAlarm, createTimer, listAlarms } from '../alarms.js';
 
 export interface ToolCtx {
   userId: string;
@@ -339,6 +340,54 @@ export const TOOLS: ToolDef[] = [
       const all = db.prepare('SELECT text, created_at FROM memories WHERE bot_id=? ORDER BY created_at DESC').all(ctx.botId) as any[];
       const hits = all.filter((m) => !words.length || words.some((w) => m.text.toLowerCase().includes(w))).slice(0, 20);
       return { output: JSON.stringify(hits.map((h) => h.text)) };
+    },
+  },
+  {
+    name: 'create_alarm',
+    description: 'Set a one-time alarm within the next 24 hours. due_at must be an ISO 8601 date-time with timezone offset, such as 2026-12-01T18:30:00-05:00. The Bot will notify the user in this conversation when it is due. This is a software reminder, not a guaranteed audible Windows alarm.',
+    parameters: obj({ due_at: { type: 'string' }, label: { type: 'string' } }, ['due_at', 'label']),
+    activity: 'working',
+    label: 'Setting an alarm',
+    impl: async (a, ctx) => {
+      try {
+        const alarm = createAlarm(ctx.userId, ctx.botId, String(a.due_at), String(a.label));
+        appendRow(ctx.botId, 'event', { type: 'event', event: 'alarm-created', text: `Alarm set: ${alarm.label} · ${new Date(alarm.dueAt).toLocaleString()}`, ref: alarm.id });
+        return { output: JSON.stringify({ ok: true, alarm }), summary: `Alarm set for ${new Date(alarm.dueAt).toLocaleString()}` };
+      } catch (e: any) { return { output: `Could not set alarm: ${e?.message ?? e}` }; }
+    },
+  },
+  {
+    name: 'create_timer',
+    description: 'Start a one-time timer for between 1 second and 24 hours. duration_seconds is the exact duration. The Bot will notify the user in this conversation when it finishes. This is a software reminder, not a guaranteed audible Windows alarm.',
+    parameters: obj({ duration_seconds: { type: 'integer' }, label: { type: 'string' } }, ['duration_seconds', 'label']),
+    activity: 'working',
+    label: 'Starting a timer',
+    impl: async (a, ctx) => {
+      try {
+        const alarm = createTimer(ctx.userId, ctx.botId, Number(a.duration_seconds), String(a.label));
+        appendRow(ctx.botId, 'event', { type: 'event', event: 'timer-created', text: `Timer started: ${alarm.label} · due ${new Date(alarm.dueAt).toLocaleTimeString()}`, ref: alarm.id });
+        return { output: JSON.stringify({ ok: true, alarm }), summary: `Timer started for ${a.duration_seconds} seconds` };
+      } catch (e: any) { return { output: `Could not start timer: ${e?.message ?? e}` }; }
+    },
+  },
+  {
+    name: 'list_alarms',
+    description: 'List pending alarms and timers belonging to this Bot.',
+    parameters: obj({}),
+    activity: 'working',
+    label: 'Checking alarms and timers',
+    impl: async (_a, ctx) => ({ output: JSON.stringify(listAlarms(ctx.userId, ctx.botId)) }),
+  },
+  {
+    name: 'cancel_alarm',
+    description: 'Cancel a pending alarm or timer by its ID. Use list_alarms first if you need to find the ID.',
+    parameters: obj({ alarm_id: { type: 'string' } }, ['alarm_id']),
+    activity: 'working',
+    label: 'Cancelling an alarm',
+    impl: async (a, ctx) => {
+      const cancelled = cancelAlarm(ctx.userId, ctx.botId, String(a.alarm_id));
+      if (cancelled) appendRow(ctx.botId, 'event', { type: 'event', event: 'alarm-cancelled', text: 'Alarm or timer cancelled.', ref: String(a.alarm_id) });
+      return { output: cancelled ? 'Cancelled.' : 'No pending alarm or timer with that ID.' };
     },
   },
   {
