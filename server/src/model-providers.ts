@@ -49,8 +49,8 @@ export function getModelProvider(userId: string): ModelProviderConfig {
 export function saveModelProvider(userId: string, provider: ModelProviderId, model: string, apiKey?: string, clearKey = false) {
   if (!(provider in defaults)) throw new Error('Unsupported model provider');
   const preset = defaults[provider];
-  const current = db.prepare('SELECT api_key_enc FROM model_provider_settings WHERE user_id=?').get(userId) as any;
-  const currentKey = decrypt(current?.api_key_enc ?? '');
+  const current = db.prepare('SELECT provider, api_key_enc FROM model_provider_settings WHERE user_id=?').get(userId) as any;
+  const currentKey = current?.provider === provider ? decrypt(current?.api_key_enc ?? '') : envKey(provider);
   const nextKey = clearKey ? '' : apiKey?.trim() ? apiKey.trim() : currentKey;
   if (provider !== 'ollama' && !nextKey && !envKey(provider)) throw new Error('Add an API key for this provider before saving');
   db.prepare('INSERT INTO model_provider_settings(user_id,provider,model,api_key_enc,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET provider=excluded.provider, model=excluded.model, api_key_enc=excluded.api_key_enc, updated_at=excluded.updated_at')
