@@ -7,19 +7,21 @@ This branch adds a guided Windows setup for the original Orgo Teammates / Grokbo
 1. Download the branch ZIP from [your local-grokbot fork](https://github.com/joshuazwoody-glitch/local-grokbot/archive/refs/heads/feature/local-windows-runtime.zip).
 2. Extract the ZIP to a normal folder (do not run it from inside the ZIP preview).
 3. Double-click **INSTALL LOCAL GROKBOT.bat**.
-4. Wait for Node.js, Ollama, the Qwen model, dependencies, and the app build to finish.
+4. Wait for Node.js, Ollama, Python, the Qwen and Whisper models, dependencies, and the app build to finish. First setup takes longer because it downloads both local AI models.
 5. Double-click **START LOCAL GROKBOT.bat** whenever you want to use it.
 6. Double-click **STOP LOCAL GROKBOT.bat** to stop the local server.
 
-The first setup needs internet to download software, dependencies, and the model. Windows may show normal installation or permission prompts. Only approve installations you are authorized to make; ask a parent or guardian if needed. Do not disable Windows security features.
+The first setup needs internet to download software, dependencies, and models. Once installed, local chat and composer dictation run on this PC without sending prompts or audio to xAI. Windows may show normal installation or permission prompts. Only approve installations you are authorized to make; ask a parent or guardian if needed. Do not disable Windows security features.
 
 ## What works in this milestone
 
 - The original web interface is served locally at http://localhost:8787.
 - Ollama runs the Qwen 3 4B model locally through its OpenAI-compatible Responses API.
+- Composer microphone dictation records in the browser and transcribes with the local Whisper base model using faster-whisper on the PC.
+- The Whisper model is multilingual and uses CPU int8 mode; no xAI speech-to-text key is required.
 - The API server and SQLite data run on this PC.
 - Local development sign-in is enabled only on loopback.
-- xAI, Orgo, and Composio API keys are not required for local text chat.
+- xAI, Orgo, and Composio API keys are not required for local text chat or composer dictation.
 - The setup checks for Node.js 22.22.3+ and Ollama 0.13.3+.
 - Dependency installation uses npm 11's install-script policy. The reviewed esbuild scripts are allowed, while better-sqlite3's implicit source-build step is denied so its bundled native prebuild can be used without Visual Studio C++ Build Tools.
 - The launcher checks that Ollama is responding and that the configured model is present, starts the app in the background, waits for the local health endpoint, then opens the browser.
@@ -28,23 +30,26 @@ The first setup needs internet to download software, dependencies, and the model
 
 ## What is not local yet
 
-This is not a complete offline clone yet. The original computer implementation still expects an Orgo Linux computer, so live desktop control, browser automation through the agent, and the noVNC viewer are unavailable in this local-only profile. Voice still uses xAI. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
+This is not a complete offline clone yet. The original computer implementation still expects an Orgo Linux computer, so live desktop control, browser automation through the agent, and the noVNC viewer are unavailable in this local-only profile. Realtime voice calls and voice previews still use xAI and are disabled in local mode. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
 
-The next engineering milestone is a local browser/desktop adapter, followed by local dictation, a proper signed Windows installer, and end-to-end tests. Do not treat the current batch files as a standalone installer package.
+The next engineering milestone is a local browser/desktop adapter, followed by a proper signed Windows installer and end-to-end tests. Do not treat the current batch files as a standalone installer package.
 
 ## Requirements
 
 - Windows 10/11 (64-bit x64)
 - Windows Package Manager (winget)
 - Node.js 22.22.3 or newer
+- Python 3.11 (installed by the setup script)
 - Internet connection for first-time setup
-- Several GB of free disk space for the Qwen model
+- Several GB of free disk space for the Qwen and Whisper models
 
 ## Manual troubleshooting
 
 - If setup says Node.js is not on PATH, close and reopen Windows Terminal or restart Windows, then double-click the installer again.
+- If Python setup fails, install Python 3.11 and ensure the Python Launcher (`py`) is available, then rerun setup.
 - If Ollama fails to start, open Ollama from the Start menu, wait for it to finish starting, then double-click the installer again.
-- If the model download fails, check your internet connection and run the installer again.
+- If either model download fails, check your internet connection and run the installer again.
+- If dictation fails, rerun **INSTALL LOCAL GROKBOT.bat** so the private Whisper environment and model can be repaired.
 - If the app does not start, inspect `server-error.log` and `server.log` in `%LOCALAPPDATA%\LocalGrokbot\logs`.
 - Keep the project folder in a location where your Windows account can write files.
 
@@ -53,4 +58,5 @@ The next engineering milestone is a local browser/desktop adapter, followed by l
 - Keep `HOST=127.0.0.1`; do not expose this development server to your network.
 - `DEV_LOGIN=1` is intended only for loopback development.
 - Never upload or share your `.env` file; it contains your local session secret.
+- Dictation audio is sent only to the local server and processed with the downloaded local Whisper model in local mode.
 - The scripts do not disable Windows protections or request your API keys.
