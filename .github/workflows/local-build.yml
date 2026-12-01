@@ -30,7 +30,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $files = @('scripts/setup-windows.ps1', 'scripts/start-windows.ps1')
+          $files = @('scripts/setup-windows.ps1', 'scripts/start-windows.ps1', 'scripts/stop-windows.ps1')
           foreach ($file in $files) {
             $tokens = $null
             $errors = $null
