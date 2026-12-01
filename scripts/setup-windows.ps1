@@ -112,8 +112,25 @@ Write-Host "Installing offline Whisper speech recognition..."
 & $whisperPython -m pip install --disable-pip-version-check --upgrade "faster-whisper==1.2.1" "av<19"
 Assert-NativeSuccess "Offline Whisper installation"
 Write-Host "Downloading the multilingual Whisper base model for offline dictation..."
-& $whisperPython "scripts\local-whisper.py" --warmup
-Assert-NativeSuccess "Offline Whisper model download"
+# Hugging Face downloads can be interrupted on slower or filtered connections.
+# Give metadata and file transfers more time, and retry while preserving the partial HF cache.
+$env:HF_HUB_ETAG_TIMEOUT = "30"
+$env:HF_HUB_DOWNLOAD_TIMEOUT = "180"
+$whisperReady = $false
+$whisperDelays = @(5, 10, 20, 30, 45)
+for ($attempt = 0; $attempt -le $whisperDelays.Count; $attempt++) {
+  if ($attempt -gt 0) {
+    $delay = $whisperDelays[$attempt - 1]
+    Write-Host "Whisper model download retry $attempt/$($whisperDelays.Count) in $delay seconds..."
+    Start-Sleep -Seconds $delay
+  }
+  & $whisperPython "scripts\local-whisper.py" --warmup
+  if ($LASTEXITCODE -eq 0) { $whisperReady = $true; break }
+  Write-Warning "Whisper model download attempt $($attempt + 1) failed. The next attempt will reuse any cached download data."
+}
+if (-not $whisperReady) {
+  throw "Whisper model download failed after $($whisperDelays.Count + 1) attempts. Check that huggingface.co is reachable, then rerun INSTALL LOCAL GROKBOT.bat. Existing downloaded model files will be reused."
+}
 
 $ollamaVersionText = (ollama --version 2>&1 | Out-String)
 $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\.[0-9]+\.[0-9]+')
