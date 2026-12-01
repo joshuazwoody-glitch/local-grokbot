@@ -173,8 +173,12 @@ export interface ComputerState {
   orgoId: string | null;
   error: string | null;
   screens: { botId: string; screenId: string }[];
-  /** False in the Ollama-only Windows build, which does not include the Orgo desktop viewer. */
+  /** Whether this runtime has an Orgo-backed desktop and live viewer. */
   desktopAvailable: boolean;
+  /** Whether Composio app connections are configured. */
+  appsAvailable: boolean;
+  /** Whether xAI realtime voice and voice previews are configured. */
+  voiceAvailable: boolean;
 }
 
 export interface Toolkit {
