@@ -20,6 +20,11 @@ jobs:
         with:
           node-version: 22.23.5
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check local Whisper helper syntax
+        run: python -m py_compile scripts/local-whisper.py
       - name: Install dependencies with npm 11 script policy
         run: npx --yes npm@11 ci
       - name: Verify bundled SQLite native binding
