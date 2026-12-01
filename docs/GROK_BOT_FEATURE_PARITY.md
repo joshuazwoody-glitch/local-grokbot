@@ -18,6 +18,9 @@ This is an implementation audit of the public Grok Bot guides, mapped to this in
 | Local deliverable saving | Available | Per-Bot folder under LOCALAPPDATA/LocalGrokbot/files. |
 | Offline composer dictation | Available | Local Whisper model. |
 | One-shot alarms and timers | Added in this branch | Persistent SQLite reminders delivered in the owning Bot's chat. Timers are limited to 24 hours; alarms must be within 24 hours. They are software notifications, not guaranteed audible Windows alarms. |
+| Starter skill packs | Added in this branch | Deep Research, Coding Partner and PC Helper templates can be added to any Bot and then customized. |
+| Bot data export | Added in this branch | Download a JSON backup containing the Bot profile, all retained transcript rows, memories, skills, routines and tasks. API keys and login secrets are excluded. |
+| Runtime diagnostics | Added in this branch | Settings checks local database integrity, Ollama reachability and model presence, plus whether optional Composio and Orgo services are configured. |
 | Pause, resume, run, and delete scheduled routines | Available | Existing routine controls and chat tools. |
 | Tasks and approvals | Available | Existing task tracking and approval cards. |
 
