@@ -86,13 +86,13 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
     ].join(' && ');
     await runWsl(['-d', DISTRO, '-u', 'root', '--', 'bash', '-lc', rootScript]);
     const userScript = [
-      'mkdir -p "$HOME/.vnc"',
+      'mkdir -p "$HOME/.vnc" "$HOME/Desktop" "$HOME/Documents" "$HOME/Downloads" "$HOME/.chromium-profile"',
       `printf '%s' ${quote(xstartup)} | base64 -d > "$HOME/.vnc/xstartup"`,
       'chmod 700 "$HOME/.vnc/xstartup"',
       `printf '%s\\n' ${quote(password)} | vncpasswd -f > "$HOME/.vnc/passwd"`,
       'chmod 600 "$HOME/.vnc/passwd"',
       `if ! ss -ltn 2>/dev/null | grep -q ':${5900 + display} '; then tigervncserver :${display} -localhost yes -geometry 1440x900 -depth 24 -SecurityTypes VncAuth -rfbauth "$HOME/.vnc/passwd" -xstartup "$HOME/.vnc/xstartup"; fi`,
-      `if ! kill -0 "$(cat "$HOME/.local-grokbot-websockify.pid" 2>/dev/null)" 2>/dev/null; then nohup websockify --heartbeat=30 127.0.0.1:${port} 127.0.0.1:${5900 + display} > "$HOME/.local-grokbot-websockify.log" 2>&1 < /dev/null & echo $! > "$HOME/.local-grokbot-websockify.pid"; fi`,
+      `sleep 2; if ! ss -ltn 2>/dev/null | grep -q ':${port} '; then nohup websockify --heartbeat=30 127.0.0.1:${port} 127.0.0.1:${5900 + display} > "$HOME/.local-grokbot-websockify.log" 2>&1 < /dev/null & echo $! > "$HOME/.local-grokbot-websockify.pid"; fi`,
     ].join(' && ');
     await runWsl(['-d', DISTRO, '-u', user, '--', 'bash', '-lc', userScript], 45_000);
     await waitForPort(port);
