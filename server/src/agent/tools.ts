@@ -18,7 +18,7 @@ import path from 'node:path';
 import { homedir } from 'node:os';
 import { browserClick, browserNavigate, browserRead, browserScreenshot, browserType } from '../local-browser.js';
 import { cancelAlarm, createAlarm, createTimer, listAlarms } from '../alarms.js';
-import { localDesktopClick, localDesktopDrag, localDesktopKey, localDesktopOpenBrowser, localDesktopScreenshot, localDesktopScroll, localDesktopType, localDesktopWriteFile } from '../local-desktop.js';
+import { localDesktopClick, localDesktopDrag, localDesktopKey, localDesktopOpenBrowser, localDesktopScreenshot, localDesktopScroll, localDesktopShell, localDesktopType, localDesktopWriteFile } from '../local-desktop.js';
 
 export interface ToolCtx {
   userId: string;
@@ -335,11 +335,16 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'shell',
-    description: 'Run a bash command on your own Linux computer (as root). Use for files, scripts, CLIs and quick data work. Output is truncated to 20k characters.',
+    description: 'Run a command on your Bot’s Linux PC. In local Windows mode this runs as the Bot’s private Linux user (not root); in cloud desktop mode it runs on the Orgo computer. Use for files, scripts and CLIs. Commands require approval and output is truncated to 20k characters.',
     parameters: obj({ command: { type: 'string' }, timeout_seconds: { type: 'integer' } }, ['command']),
     activity: 'running_commands',
     label: 'Running commands',
     impl: async (a, ctx) => {
+      if (!env.orgoKey && env.localDesktopEnabled) {
+        await screenFor(ctx.userId, ctx.botId);
+        const r = await localDesktopShell(ctx.botId, String(a.command), Math.min(Math.max(a.timeout_seconds ?? 120, 1), 290));
+        return { output: JSON.stringify(r), summary: `exit ${r.exit_code}` };
+      }
       const r = await onScreen(ctx, (c, s) => orgo.bash(c, s, String(a.command), Math.min(Math.max(a.timeout_seconds ?? 120, 1), 290)));
       const out = (r.output ?? '').slice(-20000);
       return { output: JSON.stringify({ exit_code: r.exit_code, output: out }), summary: `exit ${r.exit_code}` };
@@ -676,15 +681,13 @@ export const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
 
 const DESKTOP_TOOLS = new Set([
   'computer_screenshot', 'computer_click', 'computer_type', 'computer_key',
-  'computer_scroll', 'computer_drag', 'open_browser',
+  'computer_scroll', 'computer_drag', 'open_browser', 'shell',
 ]);
-const ORGO_ONLY_TOOLS = new Set(['shell']);
 
 export function functionSchemas() {
   const available = TOOLS.filter((t) => {
     // Advertise desktop controls only when a real local WSL2 or Orgo desktop is available.
     if (!env.orgoKey && !env.localDesktopEnabled && DESKTOP_TOOLS.has(t.name)) return false;
-    if (!env.orgoKey && ORGO_ONLY_TOOLS.has(t.name)) return false;
     // Local Chrome automation is available only with the local Ollama runtime.
     if (t.name.startsWith('browser_') && env.modelProvider !== 'ollama') return false;
     // App connection discovery requires a Composio project key.
@@ -703,7 +706,7 @@ const DISCOVERY_META_TOOLS = new Set(['COMPOSIO_SEARCH_TOOLS', 'COMPOSIO_GET_TOO
 
 export function policyFor(userId: string, toolName: string, args: any): { decision: Decision; key: string; toolkit?: string; title: string } {
   // Fail closed when desktop tools are unavailable; arbitrary shell remains Orgo-only.
-  if (!env.orgoKey && ((!env.localDesktopEnabled && DESKTOP_TOOLS.has(toolName)) || ORGO_ONLY_TOOLS.has(toolName))) {
+  if (!env.orgoKey && !env.localDesktopEnabled && DESKTOP_TOOLS.has(toolName)) {
     return { decision: 'block', key: toolName, title: 'Unavailable in local mode' };
   }
   // Read-only built-in tools can run immediately. Actions that change the local/remote
