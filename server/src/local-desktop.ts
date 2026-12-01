@@ -167,6 +167,18 @@ export async function localDesktopWriteFile(botId: string, filename: string, con
   return `/home/${linuxUser(botId)}/Documents/${filename}`;
 }
 
+export async function resetLocalDesktop(botId: string) {
+  const row = db.prepare('SELECT linux_user, ws_port FROM local_desktops WHERE bot_id=?').get(botId) as { linux_user: string; ws_port: number } | undefined;
+  if (!row) return;
+  const display = row.ws_port - PORT_BASE + 10;
+  const command = [
+    'if [ -f "$HOME/.local-grokbot-websockify.pid" ]; then kill "$(cat "$HOME/.local-grokbot-websockify.pid")" 2>/dev/null || true; rm -f "$HOME/.local-grokbot-websockify.pid"; fi',
+    'pkill -u "$(id -u)" -x chromium 2>/dev/null || true',
+    `tigervncserver -kill :${display} >/dev/null 2>&1 || true`,
+  ].join('; ');
+  await runWsl(['-d', DISTRO, '-u', row.linux_user, '--', 'bash', '-lc', command], 20_000);
+}
+
 export async function stopLocalDistro() {
   if (process.platform !== 'win32' || !env.localDesktopEnabled) return;
   try { await exec('wsl.exe', ['--terminate', DISTRO], { timeout: 15_000, windowsHide: true }); }
