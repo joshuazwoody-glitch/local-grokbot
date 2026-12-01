@@ -31,10 +31,20 @@ export const env = {
   appUrl: process.env.APP_URL ?? 'http://localhost:5173',
   /** Public URL of this server, used for OAuth callbacks. */
   serverUrl,
-  xaiKey: req('XAI_API_KEY'),
+  /** Select the local Ollama runtime or the original xAI provider. */
+  modelProvider: (process.env.MODEL_PROVIDER === 'ollama' ? 'ollama' : 'xai') as 'ollama' | 'xai',
+  modelBaseUrl: process.env.MODEL_PROVIDER === 'ollama'
+    ? (process.env.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434/v1')
+    : 'https://api.x.ai/v1',
+  modelApiKey: process.env.MODEL_PROVIDER === 'ollama' ? 'ollama' : (process.env.XAI_API_KEY ?? ''),
+  modelName: process.env.MODEL_PROVIDER === 'ollama'
+    ? (process.env.OLLAMA_MODEL ?? 'qwen3:4b')
+    : (process.env.XAI_MODEL ?? 'grok-4.7'),
+  xaiKey: process.env.XAI_API_KEY ?? '',
   xaiModel: process.env.XAI_MODEL ?? 'grok-4.7',
-  composioKey: req('COMPOSIO_API_KEY'),
-  orgoKey: req('ORGO_API_KEY'),
+  /** Optional integrations; local-only mode does not require either service. */
+  composioKey: process.env.COMPOSIO_API_KEY ?? '',
+  orgoKey: process.env.ORGO_API_KEY ?? '',
   /** Orgo workspace that holds every user's box. */
   orgoWorkspaceId: process.env.ORGO_WORKSPACE_ID ?? '',
   /** Orgo box size for new users. */
