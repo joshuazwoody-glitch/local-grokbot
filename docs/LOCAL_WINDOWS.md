@@ -1,50 +1,49 @@
 # Windows local mode
 
-This branch adds a first local-model setup path while preserving the existing web interface.
+This branch adds a guided Windows setup for the original Orgo Teammates / Grokbot interface, using a local Ollama model instead of the paid xAI API.
+
+## Quick install (no developer terminal commands)
+
+1. Download the branch ZIP from [your local-grokbot fork](https://github.com/joshuazwoody-glitch/local-grokbot/archive/refs/heads/feature/local-windows-runtime.zip).
+2. Extract the ZIP to a normal folder (do not run it from inside the ZIP preview).
+3. Double-click **INSTALL LOCAL GROKBOT.bat**.
+4. Wait for Node.js, Ollama, the Qwen model, dependencies, and the app build to finish.
+5. Double-click **START LOCAL GROKBOT.bat** whenever you want to use it.
+
+The first setup needs internet to download software, dependencies, and the model. Windows may show normal installation or permission prompts. Only approve installations you are authorized to make; ask a parent or guardian if needed. Do not disable Windows security features.
 
 ## What works in this milestone
 
-- Ollama is used through its OpenAI-compatible Responses API.
-- The default model is qwen3:4b, downloaded to the machine.
-- The API server and SQLite data run locally.
+- The original web interface is served locally at http://localhost:8787.
+- Ollama runs the Qwen 3 4B model locally through its OpenAI-compatible Responses API.
+- The API server and SQLite data run on this PC.
 - Local development sign-in is enabled only on loopback.
-- xAI, Orgo, and Composio keys are not required to start the local chat profile.
+- xAI, Orgo, and Composio API keys are not required for local text chat.
+- The setup checks for Node.js 22+ and Ollama 0.13.3+.
 
 ## What is not local yet
 
-The existing computer implementation in server/src/computer.ts and server/src/orgo.ts still expects an Orgo computer. Browser/desktop automation, the live VNC desktop, and tasks that invoke computer tools are therefore not available in this milestone. Voice still uses xAI. Connected-app integrations are disabled without Composio. This is not yet a complete offline clone.
+This is not a complete offline clone yet. The original computer implementation still expects an Orgo Linux computer, so live desktop control, browser automation through the agent, and the noVNC viewer are unavailable in this local-only profile. Voice still uses xAI. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
 
-The next engineering milestone is a local computer adapter (isolated local runtime, browser, desktop/VNC bridge, and lifecycle management), followed by a Windows desktop installer and end-to-end tests.
+The next engineering milestone is a local browser/desktop adapter, followed by a proper signed Windows installer and end-to-end tests. Do not treat the current batch files as a standalone installer package.
 
 ## Requirements
 
 - Windows 10/11
 - Windows Package Manager (winget)
-- Node.js 22 or newer
-- Ollama for Windows
-- Several GB of free disk space for the model
+- Internet connection for first-time setup
+- Several GB of free disk space for the Qwen model
 
-## Setup
+## Manual troubleshooting
 
-From the repository root, open PowerShell and run the following commands:
+- If setup says Node.js is not on PATH, close and reopen Windows Terminal or restart Windows, then double-click the installer again.
+- If Ollama fails to start, open Ollama from the Start menu, wait for it to finish starting, then double-click the installer again.
+- If the model download fails, check your internet connection and run the installer again.
+- Keep the project folder in a location where your Windows account can write files.
 
-    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-    .\scripts\setup-windows.ps1
+## Security
 
-The script installs Node.js LTS and Ollama with winget if missing, creates a loopback-only .env without overwriting an existing non-local .env, downloads qwen3:4b, installs dependencies, and builds the app.
-
-Then launch with:
-
-    .\scripts\start-windows.ps1
-
-Open http://localhost:8787.
-
-The first setup needs internet to download software, dependencies, and the model. Once downloaded, local text chat inference runs on the machine; web search and online services still require internet. Model speed depends on available RAM, GPU, and Ollama hardware support.
-
-## Security notes
-
-- Keep HOST=127.0.0.1; do not expose this development server to your network.
-- DEV_LOGIN=1 is safe only for loopback development and is ignored by the server on non-local hosts.
-- Never commit .env or its session secret.
-- The execution-policy command above changes policy for the current process only.
-- Package installation may trigger Windows permission prompts. Only approve installations you are authorized to make.
+- Keep `HOST=127.0.0.1`; do not expose this development server to your network.
+- `DEV_LOGIN=1` is intended only for loopback development.
+- Never upload or share your `.env` file; it contains your local session secret.
+- The scripts do not disable Windows protections or request your API keys.
