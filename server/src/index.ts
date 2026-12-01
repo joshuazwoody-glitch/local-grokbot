@@ -10,6 +10,7 @@ import { appEnv, env } from './env.js';
 import { api } from './routes.js';
 import { attachVncRelay } from './vnc.js';
 import { initRoutines } from './routines.js';
+import { initAlarms } from './alarms.js';
 import { initTriggers } from './triggers.js';
 import { initProactive } from './proactive.js';
 import { initSubagents } from './agent/subagents.js';
@@ -49,6 +50,7 @@ attachVncRelay(server as unknown as Server);
 // TEAMMATES_NO_SCHEDULER=1 for extra dev/test servers sharing a database copy, so routines and triggers don't fire twice.
 if (appEnv('NO_SCHEDULER') !== '1') {
   initRoutines(enqueue);
+  initAlarms(enqueue);
   void initTriggers(enqueue);
 initProactive(enqueue);
 } else console.log('[teammates] scheduler disabled (TEAMMATES_NO_SCHEDULER=1)');
