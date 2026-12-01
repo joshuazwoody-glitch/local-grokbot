@@ -26,7 +26,7 @@ function Invoke-Robocopy([string]$Source,[string]$Destination,[switch]$Purge) {
   $args = @($Source,$Destination,'/E','/R:2','/W:1','/NFL','/NDL','/NP')
   if ($Purge) { $args += '/PURGE' }
   $args += '/XD'
-  foreach ($dir in $excludeDirs) { $args += (Join-Path $Source $dir) }
+  foreach ($dir in $excludeDirs) { $args += $dir }
   $args += '/XF'
   foreach ($file in $excludeFiles) { $args += $file }
   & robocopy.exe @args | Out-Null
@@ -60,8 +60,8 @@ try {
     $moduleMoved = $true
   }
   Write-Host 'Installing the new application files...'
-  Invoke-Robocopy -Source $source.FullName -Destination $ProjectRoot
   $sourceChanged = $true
+  Invoke-Robocopy -Source $source.FullName -Destination $ProjectRoot
 
   Write-Host 'Installing dependencies...'
   Push-Location $ProjectRoot
