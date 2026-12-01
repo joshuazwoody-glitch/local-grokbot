@@ -1,12 +1,82 @@
 $ErrorActionPreference = "Stop"
-if (-not (Test-Path ".env")) { throw "No .env found. Run .\scripts\setup-windows.ps1 first." }
-$envText = Get-Content ".env" -Raw
-if ($envText -notmatch "(?m)^MODEL_PROVIDER=ollama\s*$") { throw "This launcher requires MODEL_PROVIDER=ollama in .env." }
-if (-not (Get-Command "ollama" -ErrorAction SilentlyContinue)) { throw "Ollama is not installed. Run setup-windows.ps1 first." }
-try { Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 | Out-Null }
-catch { Start-Process -FilePath "ollama" -ArgumentList "serve" -WindowStyle Hidden; Start-Sleep -Seconds 3 }
-if (-not (Test-Path "node_modules")) { throw "Dependencies are missing. Run setup-windows.ps1 first." }
-if (-not (Test-Path "server/dist/index.js")) { npm run build }
-Write-Host "Starting local Grokbot at http://localhost:8787" -ForegroundColor Cyan
-Start-Process "http://localhost:8787"
-npm start
+$ProgressPreference = "SilentlyContinue"
+$ProjectRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $ProjectRoot
+
+function Read-EnvValue([string]$Name, [string]$Default) {
+  $line = Get-Content ".env" | Where-Object { $_ -match "^$([regex]::Escape($Name))=" } | Select-Object -Last 1
+  if (-not $line) { return $Default }
+  return $line.Substring($Name.Length + 1).Trim().Trim('"').Trim("'")
+}
+
+if (-not (Test-Path ".env")) { throw "No .env found. Run INSTALL LOCAL GROKBOT.bat first." }
+if ((Read-EnvValue "MODEL_PROVIDER" "ollama") -ne "ollama") { throw "This launcher requires MODEL_PROVIDER=ollama in .env." }
+$hostName = Read-EnvValue "HOST" "127.0.0.1"
+if ($hostName -notin @("127.0.0.1", "localhost", "::1")) { throw "For safety, the local launcher only supports a loopback HOST. Set HOST=127.0.0.1 in .env." }
+$port = [int](Read-EnvValue "PORT" "8787")
+if ($port -lt 1 -or $port -gt 65535) { throw "Invalid PORT in .env." }
+$baseUrl = "http://127.0.0.1:$port"
+$model = Read-EnvValue "OLLAMA_MODEL" "qwen3:4b"
+
+if (-not (Get-Command "ollama" -ErrorAction SilentlyContinue)) { throw "Ollama is not installed. Run INSTALL LOCAL GROKBOT.bat first." }
+if (-not (Test-Path "node_modules")) { throw "Dependencies are missing. Run INSTALL LOCAL GROKBOT.bat first." }
+if (-not (Test-Path "server/dist/index.js")) { Write-Host "Building Local Grokbot..."; npm run build; if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE." } }
+
+Write-Host "Checking the local Ollama service..."
+try { $tags = Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 }
+catch {
+  Start-Process -FilePath "ollama" -ArgumentList "serve" -WindowStyle Hidden
+  $tags = $null
+  for ($i=0; $i -lt 30; $i++) {
+    Start-Sleep -Seconds 2
+    try { $tags = Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3; break } catch {}
+  }
+  if (-not $tags) { throw "Ollama did not start. Open Ollama from the Start menu and try again." }
+}
+if (-not ($tags.models | Where-Object { $_.name -eq $model -or $_.model -eq $model })) {
+  Write-Host "Downloading missing model $model (this can take several minutes)..."
+  ollama pull $model
+  if ($LASTEXITCODE -ne 0) { throw "Could not download model $model. Check your connection and try again." }
+}
+
+try {
+  $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 3
+  if ($health.ok -and $health.provider -eq "ollama") {
+    Write-Host "Local Grokbot is already running."
+    Start-Process $baseUrl
+    exit 0
+  }
+} catch {}
+
+$logDir = Join-Path $env:LOCALAPPDATA "LocalGrokbot\logs"
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$stdout = Join-Path $logDir "server.log"
+$stderr = Join-Path $logDir "server-error.log"
+$pidFile = Join-Path $logDir "server.pid"
+if (Test-Path $pidFile) { Remove-Item $pidFile -Force }
+
+Write-Host "Starting Local Grokbot server..."
+$server = Start-Process -FilePath "cmd.exe" -ArgumentList @("/d", "/s", "/c", "npm start") -WorkingDirectory $ProjectRoot -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+Set-Content -Path $pidFile -Value $server.Id -Encoding ascii
+
+$ready = $false
+for ($i=0; $i -lt 60; $i++) {
+  if ($server.HasExited) { break }
+  Start-Sleep -Seconds 2
+  try {
+    $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 2
+    if ($health.ok -and $health.provider -eq "ollama") { $ready = $true; break }
+  } catch {}
+}
+if (-not $ready) {
+  $detail = ""
+  if (Test-Path $stderr) { $detail = (Get-Content $stderr -Tail 25 | Out-String) }
+  if (Test-Path $stdout) { $detail += (Get-Content $stdout -Tail 25 | Out-String) }
+  throw ("Local Grokbot did not become ready. Logs: " + $logDir + [Environment]::NewLine + $detail)
+}
+
+Write-Host ""
+Write-Host "Local Grokbot is running at $baseUrl" -ForegroundColor Green
+Write-Host "Server logs: $logDir"
+Write-Host "Use STOP LOCAL GROKBOT.bat to shut it down."
+Start-Process $baseUrl
