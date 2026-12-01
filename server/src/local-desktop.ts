@@ -1,0 +1,111 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
+import net from 'node:net';
+import { db, now } from './db.js';
+import { env } from './env.js';
+
+const exec = promisify(execFile);
+const DISTRO = env.localDesktopDistro;
+const PORT_BASE = 20000;
+const PORT_LIMIT = 40000;
+const inflight = new Map<string, Promise<{ port: number; display: number }>>();
+
+function linuxUser(botId: string) { return `bot_${createHash('sha256').update(botId).digest('hex').slice(0, 12)}`; }
+export function localDesktopPassword(botId: string) {
+  // VNC's legacy DES authentication uses at most eight password bytes. This secret never reaches the browser.
+  return createHash('sha256').update(env.sessionSecret).update('\0').update(botId).digest('hex').slice(0, 8);
+}
+function quote(value: string) { return `'${value.replace(/'/g, `'\\''`)}'`; }
+
+async function runWsl(args: string[], timeout = 30_000) {
+  if (process.platform !== 'win32') throw new Error('Bot-owned Linux desktops currently require Windows with WSL2.');
+  try {
+    const result = await exec('wsl.exe', args, { timeout, windowsHide: true, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8' });
+    return result.stdout.trim();
+  } catch (e: any) {
+    const detail = String(e?.stderr || e?.message || e).replace(/\u0000/g, '').trim().slice(-1200);
+    throw new Error(`Could not start the Bot desktop in WSL2 (${DISTRO}). Run INSTALL LOCAL GROKBOT.bat again to install the desktop runtime. ${detail}`);
+  }
+}
+
+export async function ensureLocalDistro() {
+  if (!env.localDesktopEnabled) throw new Error('Bot-owned desktops are disabled. Set LOCAL_DESKTOP_ENABLED=1 and run the Windows installer.');
+  await runWsl(['-d', DISTRO, '-u', 'root', '--', 'bash', '-lc', 'command -v tigervncserver >/dev/null && command -v websockify >/dev/null && command -v startxfce4 >/dev/null && command -v chromium >/dev/null'], 30_000);
+  return DISTRO;
+}
+
+function allocate(botId: string, userId: string) {
+  const existing = db.prepare('SELECT ws_port FROM local_desktops WHERE bot_id=? AND user_id=?').get(botId, userId) as { ws_port: number } | undefined;
+  if (existing) return existing.ws_port;
+  const used = new Set((db.prepare('SELECT ws_port FROM local_desktops').all() as { ws_port: number }[]).map((x) => x.ws_port));
+  let port = PORT_BASE;
+  while (used.has(port) && port < PORT_LIMIT) port++;
+  if (port >= PORT_LIMIT) throw new Error('The local desktop port range is full.');
+  const bot = db.prepare('SELECT user_id FROM bots WHERE id=?').get(botId) as { user_id: string } | undefined;
+  if (!bot || bot.user_id !== userId) throw new Error('Bot not found or not owned by this account.');
+  db.prepare('INSERT OR IGNORE INTO local_desktops(bot_id,user_id,linux_user,ws_port,created_at,updated_at) VALUES (?,?,?,?,?,?)')
+    .run(botId, userId, linuxUser(botId), port, now(), now());
+  const saved = db.prepare('SELECT ws_port FROM local_desktops WHERE bot_id=? AND user_id=?').get(botId, userId) as { ws_port: number } | undefined;
+  if (!saved) throw new Error('Could not allocate a private desktop port for this Bot.');
+  return saved.ws_port;
+}
+
+function waitForPort(port: number, timeoutMs = 20_000): Promise<void> {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      const socket = net.createConnection({ host: '127.0.0.1', port });
+      socket.setTimeout(800);
+      socket.once('connect', () => { socket.destroy(); resolve(); });
+      socket.once('error', () => { socket.destroy(); retry(); });
+      socket.once('timeout', () => { socket.destroy(); retry(); });
+      const retry = () => {
+        if (Date.now() - started > timeoutMs) reject(new Error(`The Bot desktop did not open its local screen port ${port}.`));
+        else setTimeout(attempt, 500);
+      };
+    };
+    attempt();
+  });
+}
+
+export async function ensureLocalDesktop(userId: string, botId: string): Promise<{ port: number; display: number }> {
+  const existing = inflight.get(botId);
+  if (existing) return existing;
+  const pending = (async () => {
+    await ensureLocalDistro();
+    const port = allocate(botId, userId);
+    const display = port - PORT_BASE + 10;
+    const user = linuxUser(botId);
+    const password = localDesktopPassword(botId);
+    const home = `/home/${user}`;
+    const xstartup = Buffer.from('#!/bin/sh\nunset SESSION_MANAGER\nunset DBUS_SESSION_BUS_ADDRESS\nexec dbus-launch --exit-with-session startxfce4\n').toString('base64');
+    const rootScript = [
+      `id -u ${quote(user)} >/dev/null 2>&1 || useradd --create-home --shell /bin/bash ${quote(user)}`,
+      `install -d -m 700 -o ${quote(user)} -g ${quote(user)} ${quote(home + '/.vnc')}`,
+    ].join(' && ');
+    await runWsl(['-d', DISTRO, '-u', 'root', '--', 'bash', '-lc', rootScript]);
+    const userScript = [
+      'mkdir -p "$HOME/.vnc"',
+      `printf '%s' ${quote(xstartup)} | base64 -d > "$HOME/.vnc/xstartup"`,
+      'chmod 700 "$HOME/.vnc/xstartup"',
+      `printf '%s\\n' ${quote(password)} | vncpasswd -f > "$HOME/.vnc/passwd"`,
+      'chmod 600 "$HOME/.vnc/passwd"',
+      `if ! ss -ltn 2>/dev/null | grep -q ':${5900 + display} '; then tigervncserver :${display} -localhost yes -geometry 1440x900 -depth 24 -SecurityTypes VncAuth -rfbauth "$HOME/.vnc/passwd" -xstartup "$HOME/.vnc/xstartup"; fi`,
+      `if ! kill -0 "$(cat "$HOME/.local-grokbot-websockify.pid" 2>/dev/null)" 2>/dev/null; then nohup websockify --heartbeat=30 127.0.0.1:${port} 127.0.0.1:${5900 + display} > "$HOME/.local-grokbot-websockify.log" 2>&1 < /dev/null & echo $! > "$HOME/.local-grokbot-websockify.pid"; fi`,
+    ].join(' && ');
+    await runWsl(['-d', DISTRO, '-u', user, '--', 'bash', '-lc', userScript], 45_000);
+    await waitForPort(port);
+    db.prepare('UPDATE local_desktops SET updated_at=? WHERE bot_id=?').run(now(), botId);
+    return { port, display };
+  })();
+  inflight.set(botId, pending);
+  try { return await pending; }
+  finally { if (inflight.get(botId) === pending) inflight.delete(botId); }
+}
+
+export async function stopLocalDistro() {
+  if (process.platform !== 'win32' || !env.localDesktopEnabled) return;
+  try { await exec('wsl.exe', ['--terminate', DISTRO], { timeout: 15_000, windowsHide: true }); }
+  catch (e: any) { if (e?.code !== 0) throw new Error(`Could not suspend the local Bot desktops: ${e?.message ?? e}`); }
+}
