@@ -1,0 +1,48 @@
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$Distro = 'Debian'
+Write-Host ''
+Write-Host 'Installing Bot-owned Linux desktops (WSL2 + XFCE + Chromium + TigerVNC)...' -ForegroundColor Cyan
+if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
+  throw 'Windows Subsystem for Linux is not installed. Open PowerShell as Administrator and run: wsl --install --no-launch. Restart Windows, then run INSTALL LOCAL GROKBOT.bat again.'
+}
+try { & wsl.exe --set-default-version 2 | Out-Null } catch { throw 'WSL2 could not be enabled. Enable CPU virtualization in BIOS/UEFI, install WSL with: wsl --install, restart Windows, and rerun setup.' }
+$distros = @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "\x00", '').Trim() } | Where-Object { $_ })
+if ($distros -notcontains $Distro) {
+  Write-Host 'Installing the Debian WSL2 environment. This is a one-time download...'
+  & wsl.exe --install --distribution $Distro --no-launch
+  if ($LASTEXITCODE -ne 0) { throw 'WSL could not install Debian. Restart Windows if prompted, then rerun INSTALL LOCAL GROKBOT.bat.' }
+  Start-Sleep -Seconds 3
+  $distros = @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "\x00", '').Trim() } | Where-Object { $_ })
+  if ($distros -notcontains $Distro) { throw 'Debian was downloaded but is not registered yet. Restart Windows, open Debian once from the Start menu if prompted, then rerun INSTALL LOCAL GROKBOT.bat.' }
+}
+$linuxSetup = @'
+set -e
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends xfce4 xfce4-terminal thunar dbus-x11 tigervnc-standalone-server tigervnc-common websockify chromium procps iproute2 ca-certificates fonts-liberation
+install -d -m 755 /etc
+cat > /etc/wsl.conf <<'EOF'
+[automount]
+enabled=false
+[interop]
+enabled=false
+appendWindowsPath=false
+EOF
+command -v tigervncserver
+command -v websockify
+command -v startxfce4
+command -v chromium
+'@
+Write-Host 'Installing the Linux desktop, browser, and private screen relay. This may take several minutes...'
+& wsl.exe -d $Distro -u root -- bash -lc $linuxSetup
+if ($LASTEXITCODE -ne 0) { throw 'Linux desktop installation failed. Check the WSL output above, then rerun INSTALL LOCAL GROKBOT.bat.' }
+& wsl.exe --terminate $Distro 2>$null | Out-Null
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$envPath = Join-Path $projectRoot '.env'
+if (Test-Path $envPath) {
+  $content = Get-Content $envPath -Raw
+  if ($content -notmatch '(?m)^LOCAL_DESKTOP_ENABLED=') { Add-Content -Path $envPath -Value ([Environment]::NewLine + 'LOCAL_DESKTOP_ENABLED=1') }
+  if ($content -notmatch '(?m)^LOCAL_DESKTOP_DISTRO=') { Add-Content -Path $envPath -Value 'LOCAL_DESKTOP_DISTRO=Debian' }
+} else { throw 'The .env file is missing. Run the main Windows installer first.' }
+Write-Host 'Bot-owned desktop runtime installed. Each Bot will receive its own Linux account, desktop session, and persistent home directory.' -ForegroundColor Green
