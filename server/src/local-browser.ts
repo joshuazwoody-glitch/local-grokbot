@@ -258,7 +258,12 @@ export async function browserType(botId: string, selector: string, text: string)
       if(!el.getClientRects().length || getComputedStyle(el).visibility==="hidden") return {ok:false,detail:"That field is not visible."};
       if(el.matches(":disabled") || el.getAttribute("aria-disabled")==="true") return {ok:false,detail:"That field is disabled."};
       el.focus();
-      if(el.isContentEditable) {
+      if(el instanceof HTMLSelectElement) {
+        const wanted=${encodedText}.trim().toLocaleLowerCase();
+        const option=Array.from(el.options).find((o) => o.value.toLocaleLowerCase()===wanted || o.label.toLocaleLowerCase()===wanted || o.text.trim().toLocaleLowerCase()===wanted);
+        if(!option) return {ok:false,detail:"No dropdown option matches that value or label."};
+        el.value=option.value;
+      } else if(el.isContentEditable) {
         el.textContent=${encodedText};
       } else if(el instanceof HTMLTextAreaElement) {
         if(el.readOnly) return {ok:false,detail:"That field is read-only."};
