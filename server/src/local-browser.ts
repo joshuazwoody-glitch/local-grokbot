@@ -228,6 +228,7 @@ export async function browserScreenshot(botId: string) {
 }
 
 export async function browserClick(botId: string, selector: string) {
+  if (selector.length > 1000) throw new Error('The CSS selector is too long.');
   const session = await sessionFor(botId);
   const encoded = JSON.stringify(selector);
   return evaluate<{ ok: boolean; detail: string }>(
@@ -245,11 +246,11 @@ export async function browserClick(botId: string, selector: string) {
 }
 
 export async function browserType(botId: string, selector: string, text: string) {
+  if (selector.length > 1000) throw new Error('The CSS selector is too long.');
+  if (text.length > 10_000) throw new Error('Text entry is limited to 10,000 characters per action.');
   const session = await sessionFor(botId);
   const encodedSelector = JSON.stringify(selector);
   const encodedText = JSON.stringify(text);
-  if (selector.length > 1000) throw new Error('The CSS selector is too long.');
-  if (text.length > 10_000) throw new Error('Text entry is limited to 10,000 characters per action.');
   return evaluate<{ ok: boolean; detail: string }>(
     session,
     `(() => {
