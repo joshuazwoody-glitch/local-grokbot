@@ -36,6 +36,10 @@ Orgo Teammates is a self-hosted runtime for these AI teammates that you can run 
 
 Each user's Bots share one Orgo VM, with up to four separate Bot desktops active at once. Idle computers can sleep and wake when needed.
 
+## Windows local mode (experimental)
+
+A no-provider-key local chat profile is available on the Windows development branch. See [docs/LOCAL_WINDOWS.md](docs/LOCAL_WINDOWS.md) for setup, limitations, and the PowerShell scripts in [scripts/](scripts/). This milestone runs model inference locally with Ollama, but computer control, voice, and connected-app integrations are not local yet.
+
 ## Quick start
 
 ### 1. Get the project
