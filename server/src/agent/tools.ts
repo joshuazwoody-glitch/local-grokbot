@@ -13,6 +13,7 @@ import { createSubagent, deleteSubagent, listSubagents } from './subagents.js';
 import { createRoom, postToRoom } from './rooms.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
+import { browserClick, browserNavigate, browserRead, browserScreenshot, browserType } from '../local-browser.js';
 
 export interface ToolCtx {
   userId: string;
@@ -60,6 +61,16 @@ async function shot(ctx: ToolCtx, caption: string): Promise<ToolResult> {
 async function onScreen<T>(ctx: ToolCtx, fn: (computerId: string, screenId: string) => Promise<T>) {
   const { computerId, screenId } = await screenFor(ctx.userId, ctx.botId);
   return fn(computerId, screenId);
+}
+
+function browserImageOutput(caption: string, base64: string): ToolResult {
+  return {
+    output: [
+      { type: 'input_text', text: caption },
+      { type: 'input_image', image_url: `data:image/jpeg;base64,${base64}`, detail: 'high' },
+    ],
+    summary: caption,
+  };
 }
 
 function botByName(userId: string, name: string) {
@@ -130,6 +141,58 @@ export const TOOLS: ToolDef[] = [
     impl: async (a, ctx) => {
       await onScreen(ctx, (c, s) => orgo.drag(c, s, a));
       return shot(ctx, 'Dragged.');
+    },
+  },
+  {
+    name: 'browser_navigate',
+    description: 'Open an HTTP or HTTPS website in your local Chrome browser. Each Bot has its own persistent browser profile. Returns a screenshot.',
+    parameters: obj({ url: { type: 'string' } }, ['url']),
+    activity: 'browsing_web',
+    label: 'Opening a website',
+    impl: async (a, ctx) => {
+      const page = await browserNavigate(ctx.botId, String(a.url));
+      return browserImageOutput(`Opened ${page.url} — ${page.title || 'untitled page'}.`, page.screenshot);
+    },
+  },
+  {
+    name: 'browser_read',
+    description: 'Read the visible text and page title from the current local browser tab. Use this to inspect a website before deciding what to do.',
+    parameters: obj({}),
+    activity: 'reading_web',
+    label: 'Reading a webpage',
+    impl: async (_a, ctx) => {
+      const page = await browserRead(ctx.botId);
+      return { output: JSON.stringify(page), summary: `Read ${page.title || page.url}` };
+    },
+  },
+  {
+    name: 'browser_screenshot',
+    description: 'Take a screenshot of the current local browser tab.',
+    parameters: obj({}),
+    activity: 'browsing_web',
+    label: 'Taking a browser screenshot',
+    impl: async (_a, ctx) => browserImageOutput('Current local browser tab.', await browserScreenshot(ctx.botId)),
+  },
+  {
+    name: 'browser_click',
+    description: 'Click a page element using a CSS selector. This action requires the user to approve it first.',
+    parameters: obj({ selector: { type: 'string', description: 'CSS selector for the element to click.' } }, ['selector']),
+    activity: 'browsing_web',
+    label: 'Clicking a webpage element',
+    impl: async (a, ctx) => {
+      const result = await browserClick(ctx.botId, String(a.selector));
+      return { output: JSON.stringify(result), summary: result.detail };
+    },
+  },
+  {
+    name: 'browser_type',
+    description: 'Enter text into a page input using a CSS selector. This action requires the user to approve it first.',
+    parameters: obj({ selector: { type: 'string', description: 'CSS selector for the input or editable element.' }, text: { type: 'string' } }, ['selector', 'text']),
+    activity: 'browsing_web',
+    label: 'Entering text on a webpage',
+    impl: async (a, ctx) => {
+      const result = await browserType(ctx.botId, String(a.selector), String(a.text));
+      return { output: JSON.stringify(result), summary: result.detail };
     },
   },
   {
@@ -475,6 +538,8 @@ export function functionSchemas() {
       'computer_screenshot', 'computer_click', 'computer_type', 'computer_key',
       'computer_scroll', 'computer_drag', 'open_browser', 'save_file', 'shell',
     ].includes(t.name)) return false;
+    // Local Chrome automation is available only with the local Ollama runtime.
+    if (t.name.startsWith('browser_') && env.modelProvider !== 'ollama') return false;
     // App connection discovery requires a Composio project key.
     if (!env.composioKey && t.name === 'request_app_connection') return false;
     return true;
@@ -490,8 +555,10 @@ export type Decision = 'allow' | 'ask' | 'block';
 const DISCOVERY_META_TOOLS = new Set(['COMPOSIO_SEARCH_TOOLS', 'COMPOSIO_GET_TOOL_SCHEMAS']);
 
 export function policyFor(userId: string, toolName: string, args: any): { decision: Decision; key: string; toolkit?: string; title: string } {
-  if (toolMap.has(toolName) || DISCOVERY_META_TOOLS.has(toolName)) return { decision: 'allow', key: toolName, title: toolName };
-  let slugs = innerToolSlugs(toolName, args);
+  const localBrowserWrite = toolName === 'browser_click' || toolName === 'browser_type';
+  if (toolMap.has(toolName) && !localBrowserWrite) return { decision: 'allow', key: toolName, title: toolName };
+  if (DISCOVERY_META_TOOLS.has(toolName)) return { decision: 'allow', key: toolName, title: toolName };
+  let slugs = localBrowserWrite ? [toolName] : innerToolSlugs(toolName, args);
   // Fail closed: a meta tool we can't see inside (or a batch we can't parse) is gated under its own name.
   if (!slugs.length) slugs = [toolName];
   let decision: Decision = 'allow';
