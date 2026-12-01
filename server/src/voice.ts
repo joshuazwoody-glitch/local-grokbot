@@ -51,7 +51,7 @@ async function transcribeLocally(file: File, language: string): Promise<string> 
         else resolve(output);
       });
     });
-    const result = JSON.parse(stdout.trim().split(/\\r?\\n/).at(-1) || '{}') as { text?: string; error?: string };
+    const result = JSON.parse(stdout.trim().split(/\r?\n/).at(-1) || '{}') as { text?: string; error?: string };
     if (result.error) throw new Error(result.error);
     return String(result.text ?? '').trim();
   } finally {
