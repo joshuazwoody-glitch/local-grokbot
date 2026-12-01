@@ -3,6 +3,11 @@
 // This module mints the ephemeral secret, builds the voice agent's prompt and tools, serves the relay
 // tools, records call start/end rows, and proxies TTS (voice preview) and STT (composer dictation).
 import { Hono } from 'hono';
+import { execFile } from 'node:child_process';
+import { mkdtemp, writeFile, rm, access } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import OpenAI from 'openai';
 import { db, now } from './db.js';
 import { env } from './env.js';
@@ -14,10 +19,45 @@ import { computerState } from './computer.js';
 import type { ActivityKind, EventBody, MessageBody, RowBody, VoiceCallRecord, VoiceOption } from './types.js';
 
 export const voiceApi = new Hono<AuthVars>();
+// Local dictation remains available with Ollama; realtime voice and xAI voice previews do not.
 voiceApi.use('*', async (c, next) => {
-  if (env.modelProvider !== 'xai') return c.json({ error: 'Voice is not available with the local Ollama provider yet.' }, 501);
+  const pathname = new URL(c.req.url).pathname;
+  if (env.modelProvider === 'ollama' && !pathname.endsWith('/stt')) {
+    return c.json({ error: 'Realtime voice is not available in local mode yet. Composer dictation is available.' }, 501);
+  }
   await next();
 });
+
+async function transcribeLocally(file: File, language: string): Promise<string> {
+  const rootPython = process.platform === 'win32'
+    ? '../../.venv-whisper/Scripts/python.exe'
+    : '../../.venv-whisper/bin/python';
+  const python = fileURLToPath(new URL(rootPython, import.meta.url));
+  const script = fileURLToPath(new URL('../../scripts/local-whisper.py', import.meta.url));
+  await access(python);
+  const dir = await mkdtemp(join(tmpdir(), 'local-grokbot-stt-'));
+  const input = join(dir, 'dictation.' + (file.name.split('.').pop() || 'audio'));
+  try {
+    await writeFile(input, Buffer.from(await file.arrayBuffer()));
+    const lang = language === 'auto' ? 'auto' : language.split('-')[0].toLowerCase();
+    const stdout = await new Promise<string>((resolve, reject) => {
+      execFile(python, [script, input, lang], {
+        timeout: 150_000,
+        maxBuffer: 1_000_000,
+        windowsHide: true,
+        env: { ...process.env, WHISPER_MODEL: process.env.WHISPER_MODEL || 'base' },
+      }, (error, output, stderr) => {
+        if (error) reject(new Error(stderr || error.message));
+        else resolve(output);
+      });
+    });
+    const result = JSON.parse(stdout.trim().split(/\\r?\\n/).at(-1) || '{}') as { text?: string; error?: string };
+    if (result.error) throw new Error(result.error);
+    return String(result.text ?? '').trim();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
 
 const XAI = 'https://api.x.ai/v1';
 const VOICE_MODEL = process.env.XAI_VOICE_MODEL ?? 'grok-voice-latest';
@@ -445,9 +485,19 @@ voiceApi.post('/stt', async (c) => {
   if (!file || typeof file === 'string') return c.json({ error: 'file required' }, 400);
   if (file.size > 25 * 1024 * 1024) return c.json({ error: 'recording too long' }, 413);
   if (file.size < 200) return c.json({ text: '' });
+  const language = String(form?.get('language') ?? 'auto');
+  if (env.modelProvider === 'ollama') {
+    try {
+      const text = await transcribeLocally(file, language);
+      return c.json({ text });
+    } catch (error: any) {
+      console.warn('[voice] local transcription failed:', error?.message ?? error);
+      return c.json({ error: 'Local dictation is not ready. Run the installer again to install its offline speech model.' }, 503);
+    }
+  }
   const out = new FormData();
   out.append('model', STT_MODEL);
-  const lang = String(form?.get('language') ?? '');
+  const lang = language;
   if (lang && lang !== 'auto' && /^[a-z]{2}$/.test(lang)) out.append('language', lang);
   out.append('file', file, file.name || 'dictation.webm'); // must be last
   const r = await fetch(`${XAI}/stt`, { method: 'POST', headers: xaiHeaders(), body: out, signal: AbortSignal.timeout(60_000) }).catch(() => null);
