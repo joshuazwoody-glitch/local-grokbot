@@ -80,7 +80,6 @@ async function launch(botId: string): Promise<BrowserSession> {
   const child = spawn(executable, [
     '--remote-debugging-port=0',
     '--remote-debugging-address=127.0.0.1',
-    '--remote-allow-origins=*',
     `--user-data-dir=${profile}`,
     '--no-first-run',
     '--no-default-browser-check',
@@ -109,6 +108,20 @@ async function launch(botId: string): Promise<BrowserSession> {
 
 async function sessionFor(botId: string): Promise<BrowserSession> {
   let pending = sessions.get(botId);
+  if (pending) {
+    try {
+      const session = await pending;
+      // Refresh the page target on every operation. This recovers from a closed tab
+      // and detects Chrome exits instead of leaving the Bot stuck on a stale socket.
+      const page = await endpoint(session.port);
+      session.websocketUrl = page.webSocketDebuggerUrl;
+      session.targetId = page.id;
+      return session;
+    } catch {
+      if (sessions.get(botId) === pending) sessions.delete(botId);
+      pending = undefined;
+    }
+  }
   if (!pending) {
     pending = launch(botId);
     sessions.set(botId, pending);
@@ -219,7 +232,15 @@ export async function browserClick(botId: string, selector: string) {
   const encoded = JSON.stringify(selector);
   return evaluate<{ ok: boolean; detail: string }>(
     session,
-    `(() => { const el=document.querySelector(${encoded}); if(!el) return {ok:false,detail:"No element matches that CSS selector."}; el.scrollIntoView({block:"center"}); el.click(); return {ok:true,detail:"Clicked "+(el.innerText||el.getAttribute("aria-label")||el.tagName).toString().slice(0,180)}; })()`,
+    `(() => {
+      const el=document.querySelector(${encoded});
+      if(!el) return {ok:false,detail:"No element matches that CSS selector."};
+      if(!el.getClientRects().length || getComputedStyle(el).visibility==="hidden") return {ok:false,detail:"That element is not visible."};
+      if(el.matches(":disabled") || el.getAttribute("aria-disabled")==="true") return {ok:false,detail:"That element is disabled."};
+      el.scrollIntoView({block:"center"});
+      el.click();
+      return {ok:true,detail:"Clicked "+(el.innerText||el.getAttribute("aria-label")||el.tagName).toString().slice(0,180)};
+    })()`,
   ).then((r) => { if (!r.ok) throw new Error(r.detail); return r; });
 }
 
@@ -227,8 +248,34 @@ export async function browserType(botId: string, selector: string, text: string)
   const session = await sessionFor(botId);
   const encodedSelector = JSON.stringify(selector);
   const encodedText = JSON.stringify(text);
+  if (selector.length > 1000) throw new Error('The CSS selector is too long.');
+  if (text.length > 10_000) throw new Error('Text entry is limited to 10,000 characters per action.');
   return evaluate<{ ok: boolean; detail: string }>(
     session,
-    `(() => { const el=document.querySelector(${encodedSelector}); if(!el) return {ok:false,detail:"No element matches that CSS selector."}; el.focus(); if(el.isContentEditable){el.textContent=${encodedText};} else {const p=el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype; const d=Object.getOwnPropertyDescriptor(p,"value"); if(!d?.set) return {ok:false,detail:"That element is not a text input."}; d.set.call(el,${encodedText});} el.dispatchEvent(new Event("input",{bubbles:true})); el.dispatchEvent(new Event("change",{bubbles:true})); return {ok:true,detail:"Entered text into the selected field."}; })()`,
+    `(() => {
+      const el=document.querySelector(${encodedSelector});
+      if(!el) return {ok:false,detail:"No element matches that CSS selector."};
+      if(!el.getClientRects().length || getComputedStyle(el).visibility==="hidden") return {ok:false,detail:"That field is not visible."};
+      if(el.matches(":disabled") || el.getAttribute("aria-disabled")==="true") return {ok:false,detail:"That field is disabled."};
+      el.focus();
+      if(el.isContentEditable) {
+        el.textContent=${encodedText};
+      } else if(el instanceof HTMLTextAreaElement) {
+        if(el.readOnly) return {ok:false,detail:"That field is read-only."};
+        const d=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value");
+        if(!d?.set) return {ok:false,detail:"That element is not an editable text field."};
+        d.set.call(el,${encodedText});
+      } else if(el instanceof HTMLInputElement && ["text","search","email","url","tel","password","number"].includes(el.type)) {
+        if(el.readOnly) return {ok:false,detail:"That field is read-only."};
+        const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");
+        if(!d?.set) return {ok:false,detail:"That element is not an editable text field."};
+        d.set.call(el,${encodedText});
+      } else {
+        return {ok:false,detail:"Only visible text fields, textareas, and editable regions can receive text."};
+      }
+      el.dispatchEvent(new Event("input",{bubbles:true}));
+      el.dispatchEvent(new Event("change",{bubbles:true}));
+      return {ok:true,detail:"Entered text into the selected field."};
+    })()`,
   ).then((r) => { if (!r.ok) throw new Error(r.detail); return r; });
 }
