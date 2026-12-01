@@ -27,14 +27,25 @@ if ! command -v tigervncserver >/dev/null || ! command -v tigervncpasswd >/dev/n
   apt-get install -y --no-install-recommends xfce4 xfce4-terminal thunar dbus-x11 tigervnc-standalone-server tigervnc-common tigervnc-tools websockify chromium procps iproute2 xdotool scrot ca-certificates fonts-liberation
 fi
 install -d -m 755 /etc
-if [ ! -f /etc/wsl.conf ] || ! printf '%s\n' '[automount]' 'enabled=false' '[interop]' 'enabled=false' 'appendWindowsPath=false' | cmp -s - /etc/wsl.conf; then
-  cat > /etc/wsl.conf <<'EOF'
-[automount]
-enabled=false
-[interop]
-enabled=false
-appendWindowsPath=false
-EOF
+before_config="$(sha256sum /etc/wsl.conf 2>/dev/null | cut -d ' ' -f1 || true)"
+python3 - <<'PY'
+import configparser
+from pathlib import Path
+path = Path('/etc/wsl.conf')
+config = configparser.ConfigParser()
+config.optionxform = str
+config.read(path)
+for section in ('automount', 'interop'):
+    if not config.has_section(section):
+        config.add_section(section)
+config.set('automount', 'enabled', 'false')
+config.set('interop', 'enabled', 'false')
+config.set('interop', 'appendWindowsPath', 'false')
+with path.open('w', encoding='utf-8') as handle:
+    config.write(handle)
+PY
+after_config="$(sha256sum /etc/wsl.conf | cut -d ' ' -f1)"
+if [ "$before_config" != "$after_config" ]; then
   echo LOCAL_GROKBOT_WSL_CONFIG_CHANGED
 fi
 command -v tigervncserver
