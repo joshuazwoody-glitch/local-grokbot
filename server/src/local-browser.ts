@@ -171,9 +171,40 @@ export async function browserNavigate(botId: string, address: string) {
 
 export async function browserRead(botId: string) {
   const session = await sessionFor(botId);
-  return evaluate<{ title: string; url: string; text: string }>(
+  return evaluate<{ title: string; url: string; text: string; controls: { selector: string; tag: string; type?: string; text: string; label: string }[] }>(
     session,
-    '({title:document.title,url:location.href,text:(document.body?.innerText||"").slice(0,18000)})',
+    `(() => {
+      const selectorFor = (el) => {
+        if (el.id) return "#" + CSS.escape(el.id);
+        const attr = ["data-testid","name","aria-label","placeholder"].find((key) => el.getAttribute(key));
+        if (attr) {
+          const value = el.getAttribute(attr);
+          const candidate = el.tagName.toLowerCase() + "[" + attr + "=\"" + CSS.escape(value) + "\"]";
+          if (document.querySelectorAll(candidate).length === 1) return candidate;
+        }
+        const parts = [];
+        let node = el;
+        while (node && node.nodeType === 1 && parts.length < 5) {
+          let part = node.tagName.toLowerCase();
+          const siblings = node.parentElement ? Array.from(node.parentElement.children).filter((s) => s.tagName === node.tagName) : [];
+          if (siblings.length > 1) part += ":nth-of-type(" + (siblings.indexOf(node) + 1) + ")";
+          parts.unshift(part);
+          node = node.parentElement;
+        }
+        return parts.join(" > ");
+      };
+      const controls = Array.from(document.querySelectorAll("a,button,input,textarea,select,[role=button],[contenteditable=true]"))
+        .filter((el) => !!(el.getClientRects().length) && getComputedStyle(el).visibility !== "hidden")
+        .slice(0,100)
+        .map((el) => ({
+          selector: selectorFor(el),
+          tag: el.tagName.toLowerCase(),
+          type: el.getAttribute("type") || undefined,
+          text: (el.innerText || el.getAttribute("value") || "").trim().slice(0,120),
+          label: (el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("name") || "").slice(0,120)
+        }));
+      return {title:document.title,url:location.href,text:(document.body?.innerText||"").slice(0,18000),controls};
+    })()`,
   );
 }
 
