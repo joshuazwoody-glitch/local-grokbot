@@ -290,7 +290,7 @@ function AppsSection() {
               <div className="cfg-row__sub">Bots ask before doing anything that changes data in an app.</div>
             </div>
             <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => openApps('calendar')}>Connect calendar</button>
-            <button type="button" className="cfg-btn cfg-btn--primary" onClick={openApps}>{apps?.length ? 'Manage apps' : 'Connect apps'}</button>
+            <button type="button" className="cfg-btn cfg-btn--primary" onClick={() => openApps()}>{apps?.length ? 'Manage apps' : 'Connect apps'}</button>
           </div>
           <div className="cfg-field__hint">Choose Google Calendar or Outlook from the filtered results and authorize access. Then ask a Bot: “What’s on my calendar today?” This connects your calendar account; it does not pair the phone itself.</div>
           {apps?.map((a) => (
