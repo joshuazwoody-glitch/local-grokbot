@@ -20,7 +20,7 @@ $linuxSetup = @'
 set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends xfce4 xfce4-terminal thunar dbus-x11 tigervnc-standalone-server tigervnc-common websockify chromium procps iproute2 ca-certificates fonts-liberation
+apt-get install -y --no-install-recommends xfce4 xfce4-terminal thunar dbus-x11 tigervnc-standalone-server tigervnc-common websockify chromium procps iproute2 xdotool scrot ca-certificates fonts-liberation
 install -d -m 755 /etc
 cat > /etc/wsl.conf <<'EOF'
 [automount]
