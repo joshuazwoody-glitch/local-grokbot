@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { db, now } from './db.js';
+import { env } from './env.js';
 import './db-config.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
