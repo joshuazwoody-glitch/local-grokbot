@@ -173,7 +173,7 @@ export interface ComputerState {
   orgoId: string | null;
   error: string | null;
   screens: { botId: string; screenId: string }[];
-  /** Whether this runtime has an Orgo-backed desktop and live viewer. */
+  /** Whether this runtime has a live Orgo or local WSL2 desktop viewer. */
   desktopAvailable: boolean;
   /** Whether Composio app connections are configured. */
   appsAvailable: boolean;
