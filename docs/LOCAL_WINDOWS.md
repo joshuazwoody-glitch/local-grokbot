@@ -19,7 +19,8 @@ The first setup needs internet to download software, dependencies, and the model
 - The API server and SQLite data run on this PC.
 - Local development sign-in is enabled only on loopback.
 - xAI, Orgo, and Composio API keys are not required for local text chat.
-- The setup checks for Node.js 22+ and Ollama 0.13.3+.
+- The setup checks for Node.js 22.22.3+ and Ollama 0.13.3+.
+- Dependency installation uses npm 11's install-script policy. The reviewed esbuild scripts are allowed, while better-sqlite3's implicit source-build step is denied so its bundled native prebuild can be used without Visual Studio C++ Build Tools.
 
 ## What is not local yet
 
@@ -29,8 +30,9 @@ The next engineering milestone is a local browser/desktop adapter, followed by a
 
 ## Requirements
 
-- Windows 10/11
+- Windows 10/11 (64-bit x64)
 - Windows Package Manager (winget)
+- Node.js 22.22.3 or newer
 - Internet connection for first-time setup
 - Several GB of free disk space for the Qwen model
 
