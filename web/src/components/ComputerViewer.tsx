@@ -78,7 +78,12 @@ export function ComputerViewer() {
       </div>
 
       <div className="viewer__stage">
-        {running ? (
+        {computer?.desktopAvailable === false ? (
+          <div className="viewer__overlay viewer__overlay--asleep">
+            <span>Full desktop viewing and mouse/keyboard control are not included in this local Windows build yet.</span>
+            <span>Local Chrome browser automation is available through Bot chat.</span>
+          </div>
+        ) : running ? (
           <>
             <div ref={screenRef} className={`viewer__screen${mode === 'control' ? ' is-control' : ''}`} />
             {conn !== 'connected' && (
