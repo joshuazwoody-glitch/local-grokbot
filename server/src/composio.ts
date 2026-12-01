@@ -99,6 +99,7 @@ export async function startConnect(userId: string, toolkit: string, callbackUrl:
 
 /** OpenAI-Responses-format function tools for this user's Composio session (meta tools). */
 export async function composioTools(userId: string): Promise<any[]> {
+  if (!env.composioKey) return [];
   try {
     const session = await sessionFor(userId);
     const tools = await session.tools();
