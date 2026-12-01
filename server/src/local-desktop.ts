@@ -157,7 +157,14 @@ export async function localDesktopOpenBrowser(botId: string, address: string) {
   const url = new URL(address);
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only HTTP and HTTPS pages can be opened on the Bot desktop.');
   const encoded = Buffer.from(url.toString(), 'utf8').toString('base64');
-  await asBot(botId, `mkdir -p "$HOME/.chromium-profile"; (pgrep -u "$(id -u)" -f 'chromium.*.chromium-profile' >/dev/null && chromium --no-sandbox --user-data-dir="$HOME/.chromium-profile" --new-window "$(printf '%s' ${quote(encoded)} | base64 -d)" >/dev/null 2>&1) || (nohup chromium --no-sandbox --user-data-dir="$HOME/.chromium-profile" --no-first-run --new-window "$(printf '%s' ${quote(encoded)} | base64 -d)" >/tmp/local-grokbot-chromium.log 2>&1 < /dev/null &)`, 20_000);
+  await asBot(botId, `mkdir -p "$HOME/.chromium-profile"; nohup chromium --no-sandbox --user-data-dir="$HOME/.chromium-profile" --no-first-run --new-window "$(printf '%s' ${quote(encoded)} | base64 -d)" >/tmp/local-grokbot-chromium.log 2>&1 < /dev/null &`, 20_000);
+}
+
+export async function localDesktopWriteFile(botId: string, filename: string, content: string) {
+  if (!/^[a-zA-Z0-9._-]{1,120}$/.test(filename) || filename === '.' || filename === '..') throw new Error('Invalid file name.');
+  const encoded = Buffer.from(content, 'utf8').toString('base64');
+  await asBot(botId, `mkdir -p "$HOME/Documents"; printf '%s' ${quote(encoded)} | base64 -d > "$HOME/Documents/${filename}"`, 20_000);
+  return `/home/${linuxUser(botId)}/Documents/${filename}`;
 }
 
 export async function stopLocalDistro() {
