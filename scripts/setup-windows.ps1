@@ -66,7 +66,7 @@ function Find-Python311 {
   $candidates = @(
     "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe",
     "$env:ProgramFiles\Python311\python.exe",
-    "\${env:ProgramFiles(x86)}\Python311\python.exe",
+    ([Environment]::GetFolderPath("ProgramFilesX86") + "\Python311\python.exe"),
     "C:\Python311\python.exe"
   )
   foreach ($registryPath in @(
@@ -75,7 +75,7 @@ function Find-Python311 {
     "HKLM:\Software\WOW6432Node\Python\PythonCore\3.11\InstallPath"
   )) {
     if (Test-Path $registryPath) {
-      $installPath = (Get-ItemProperty -Path $registryPath -ErrorAction SilentlyContinue).'(default)'
+      $installPath = (Get-Item -Path $registryPath -ErrorAction SilentlyContinue).GetValue("")
       if ($installPath) { $candidates += (Join-Path $installPath "python.exe") }
     }
   }
