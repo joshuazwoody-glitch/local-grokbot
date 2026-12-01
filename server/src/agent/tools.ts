@@ -584,13 +584,15 @@ export const TOOLS: ToolDef[] = [
 
 export const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
 
+const ORGO_ONLY_TOOLS = new Set([
+  'computer_screenshot', 'computer_click', 'computer_type', 'computer_key',
+  'computer_scroll', 'computer_drag', 'open_browser', 'save_file', 'shell',
+]);
+
 export function functionSchemas() {
   const available = TOOLS.filter((t) => {
-    // Never advertise cloud-computer tools in local-only mode.
-    if (!env.orgoKey && [
-      'computer_screenshot', 'computer_click', 'computer_type', 'computer_key',
-      'computer_scroll', 'computer_drag', 'open_browser', 'save_file', 'shell',
-    ].includes(t.name)) return false;
+    // Never advertise or execute cloud-computer tools in local-only mode.
+    if (!env.orgoKey && ORGO_ONLY_TOOLS.has(t.name)) return false;
     // Local Chrome automation is available only with the local Ollama runtime.
     if (t.name.startsWith('browser_') && env.modelProvider !== 'ollama') return false;
     // App connection discovery requires a Composio project key.
@@ -608,6 +610,10 @@ export type Decision = 'allow' | 'ask' | 'block';
 const DISCOVERY_META_TOOLS = new Set(['COMPOSIO_SEARCH_TOOLS', 'COMPOSIO_GET_TOOL_SCHEMAS']);
 
 export function policyFor(userId: string, toolName: string, args: any): { decision: Decision; key: string; toolkit?: string; title: string } {
+  // Fail closed if a model emits a cloud-computer tool that is not available in local mode.
+  if (!env.orgoKey && ORGO_ONLY_TOOLS.has(toolName)) {
+    return { decision: 'block', key: toolName, title: 'Unavailable in local mode' };
+  }
   // Read-only built-in tools can run immediately. Actions that change the local/remote
   // desktop or execute arbitrary commands must use the same per-user approval policy
   // as browser clicks and text entry.
