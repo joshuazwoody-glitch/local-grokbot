@@ -1,5 +1,5 @@
-$ErrorActionPreference = "Stop"
 param([switch]$NoOpen)
+$ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
