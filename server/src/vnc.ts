@@ -150,6 +150,16 @@ export function attachVncRelay(server: Server) {
   });
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${label} after ${Math.round(ms / 1000)} seconds.`)), ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
 async function relay(client: WebSocket, userId: string, botId: string, mode: 'watch' | 'control') {
   const fromClient = new ByteQueue();
   const fromUp = new ByteQueue();
@@ -170,23 +180,26 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
   viewerOpened(userId); // keeps the computer awake while someone is watching (see idle.ts)
 
   try {
-    const { computerId, screenId } = await screenFor(userId, botId);
+    const { computerId, screenId } = await withTimeout(screenFor(userId, botId), 45_000, 'the Bot desktop to start');
     const local = computerId === 'local';
     const password = local ? localDesktopPassword(botId) : (await orgo.vncPassword(computerId)).password;
     const upUrl = local
       ? `ws://127.0.0.1:${Number(screenId)}/websockify`
       : `wss://www.orgo.ai/desktops/${computerId}/ws/websockify?token=${encodeURIComponent(password)}${screenId !== 'default' ? `&screen=${encodeURIComponent(screenId)}` : ''}`;
-    upstream = new WebSocket(upUrl, ['binary']);
+    upstream = new WebSocket(upUrl, ['binary'], { handshakeTimeout: 12_000 });
     upstream.on('message', (data: Buffer) => {
       if (!piping) return fromUp.push(Buffer.from(data));
       if (client.readyState === WebSocket.OPEN) client.send(data);
     });
     upstream.on('close', (code, reason) => { fromUp.close(new Error(`upstream closed ${code}`)); closeAll(1000, `upstream ${code} ${reason}`); });
     upstream.on('error', (e) => { fromUp.close(e as Error); closeAll(1011, String(e)); });
-    await new Promise<void>((res, rej) => { upstream!.once('open', () => res()); upstream!.once('error', rej); });
+    await withTimeout(new Promise<void>((res, rej) => {
+      upstream!.once('open', () => res());
+      upstream!.once('error', rej);
+    }), 15_000, 'the VNC/WebSocket server to accept the connection');
 
-    const serverInit = await upstreamHandshake(fromUp, (b) => upstream!.send(b), password);
-    await browserHandshake(fromClient, (b) => client.send(b), serverInit);
+    const serverInit = await withTimeout(upstreamHandshake(fromUp, (b) => upstream!.send(b), password), 15_000, 'the Bot desktop VNC handshake');
+    await withTimeout(browserHandshake(fromClient, (b) => client.send(b), serverInit), 10_000, 'the browser screen handshake');
     // Flush anything that arrived during the handshake, then switch to piping.
     piping = true;
     const leftoverUp = fromUp.takeAll();
