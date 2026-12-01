@@ -712,11 +712,11 @@ export function policyFor(userId: string, toolName: string, args: any): { decisi
   // Read-only built-in tools can run immediately. Actions that change the local/remote
   // desktop or execute arbitrary commands must use the same per-user approval policy
   // as browser clicks and text entry.
-  const approvalRequired = new Set([
-    'browser_navigate', 'browser_click', 'browser_type', 'open_browser',
-    'computer_click', 'computer_type', 'computer_key', 'computer_scroll', 'computer_drag',
-    'shell', 'save_file',
-  ]);
+  // The Bot's private, per-Bot desktop is its normal workspace. Requiring approval
+  // for every navigation, click, keystroke or text entry makes the PC unusable.
+  // Keep approval for arbitrary shell commands and file writes; connected-app write
+  // actions continue to follow the user's per-tool policy below.
+  const approvalRequired = new Set(['shell', 'save_file']);
   const requiresApproval = approvalRequired.has(toolName);
   if (toolMap.has(toolName) && !requiresApproval) return { decision: 'allow', key: toolName, title: toolName };
   if (DISCOVERY_META_TOOLS.has(toolName)) return { decision: 'allow', key: toolName, title: toolName };
