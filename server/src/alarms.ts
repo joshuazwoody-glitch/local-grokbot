@@ -49,7 +49,6 @@ function tick() {
       const changed = db.prepare("UPDATE alarms SET status='fired',fired_at=? WHERE id=? AND status='pending'").run(now(), alarm.id);
       if (!changed.changes) continue;
       db.prepare('INSERT OR IGNORE INTO alarm_outbox(alarm_id,created_at) VALUES (?,?)').run(alarm.id, now());
-      const when = new Date(alarm.due_at).toLocaleString();
       const text = alarm.kind === 'timer' ? `Timer finished: ${alarm.label}` : `Alarm: ${alarm.label}`;
       appendRow(alarm.bot_id, 'event', { type: 'event', event: 'alarm-fired', text, ref: alarm.id });
     }
