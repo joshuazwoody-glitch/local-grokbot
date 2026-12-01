@@ -12,7 +12,7 @@ import { orgo } from './orgo.js';
 import { runInBotQueue } from './agent/loop.js';
 import { browserClickAt, browserNavigate, browserPressKey, browserScreen, browserTypeFocused } from './local-browser.js';
 import { beginUpdate, checkForUpdate } from './update.js';
-import { resetLocalDesktop } from './local-desktop.js';
+import { resetLocalDesktop, localDesktopShell } from './local-desktop.js';
 import { consolidateBot, historySize, maybeCompact, memoryConfig } from './agent/memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import { loadHistory } from './store.js';
@@ -297,6 +297,8 @@ async function boxFor(userId: string, botId: string, wake: boolean): Promise<{ c
   let computerId: string | null = comp?.status === 'running' ? comp.orgo_id : null;
   if (!computerId && wake) computerId = await ensureComputer(userId);
   if (!computerId) return null;
+  // Local WSL desktops are not Orgo computers. Never send their synthetic ID to Orgo's API.
+  if (computerId.startsWith('local:')) return { computerId };
   await linkLegacyBoxRoot(computerId);
   // Use the bot's own screen when it has one; never lease (and evict) a screen just to list files.
   const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as any;
@@ -312,6 +314,11 @@ configApi.get('/bots/:id/files', async (c) => {
   try {
     const box = await boxFor(user.id, b.id, c.req.query('wake') === '1');
     if (!box) return c.json({ status: 'asleep', path: rel, files: [] });
+    if (box.computerId.startsWith('local:')) {
+      const r = await localDesktopShell(b.id, `mkdir -p "$HOME/Documents" && ls -la --time-style=+%s "$HOME/Documents"${rel ? `/${rel.split('/').map(shq).join('/')}` : ''}`, 30);
+      if (r.exit_code !== 0) return c.json({ status: 'error', path: rel, files: [], error: r.output.slice(0, 300) });
+      return c.json({ status: 'ok', path: rel, files: parseLs(r.output) });
+    }
     const dir = `${LIB_ROOT}/${b.id}${rel ? `/${rel}` : ''}`;
     const r = await orgo.bash(box.computerId, box.screenId, `mkdir -p ${shq(`${LIB_ROOT}/${b.id}`)} && ls -la --time-style=+%s ${shq(dir)} 2>&1`, 30);
     if (r.exit_code !== 0) return c.json({ status: 'error', path: rel, files: [], error: (r.output ?? '').slice(0, 300) });
