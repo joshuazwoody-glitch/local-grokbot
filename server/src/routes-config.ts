@@ -12,6 +12,7 @@ import { orgo } from './orgo.js';
 import { runInBotQueue } from './agent/loop.js';
 import { browserClickAt, browserNavigate, browserPressKey, browserScreen, browserTypeFocused } from './local-browser.js';
 import { beginUpdate, checkForUpdate } from './update.js';
+import { resetLocalDesktop } from './local-desktop.js';
 import { consolidateBot, historySize, maybeCompact, memoryConfig } from './agent/memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import { loadHistory } from './store.js';
@@ -358,6 +359,16 @@ configApi.post('/bots/:id/screen/reset', async (c) => {
   if (!b) return c.json({ error: 'not found' }, 404);
   const lease = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(b.id) as any;
   if (!lease) return c.json({ ok: true, note: 'no screen yet' });
+  if (!env.orgoKey && env.localDesktopEnabled) {
+    try {
+      await resetLocalDesktop(b.id);
+      db.prepare('DELETE FROM screens WHERE bot_id=?').run(b.id);
+      hub.emit(user.id, { type: 'computer', state: computerState(user.id) });
+      return c.json({ ok: true, note: 'desktop restarted; Bot files and browser profile preserved' });
+    } catch (e: any) {
+      return c.json({ error: String(e?.message ?? e).slice(0, 300) }, 502);
+    }
+  }
   const comp = db.prepare("SELECT orgo_id FROM computers WHERE user_id=? AND status='running'").get(user.id) as any;
   if (!comp?.orgo_id) return c.json({ error: 'Wake the computer first' }, 409);
   const profile = `${BOX_ROOT}/profiles/${b.id}`;
