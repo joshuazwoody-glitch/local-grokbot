@@ -4,22 +4,50 @@ Write-Host ""
 Write-Host "Local Grokbot - Windows setup" -ForegroundColor Cyan
 Write-Host "This installs Node.js and Ollama, downloads a local model, and builds the app."
 Write-Host "No xAI, Orgo, or Composio API keys are required for local chat."
+
 function Find-Command([string]$Name) { return [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
+function Refresh-Path {
+  $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
+}
+function Assert-NativeSuccess([string]$Task) {
+  if ($LASTEXITCODE -ne 0) { throw "$Task failed with exit code $LASTEXITCODE." }
+}
+
 if (-not (Find-Command "winget")) { throw "Windows Package Manager (winget) is required. Update App Installer from Microsoft Store, then retry." }
 if (-not (Find-Command "node")) {
   Write-Host "Installing Node.js LTS..."
   winget install --exact --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
-  $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
+  Assert-NativeSuccess "Node.js installation"
+  Refresh-Path
 }
-if (-not (Find-Command "node")) { throw "Node.js is not on PATH yet. Reopen PowerShell and run setup again." }
+if (-not (Find-Command "node")) { throw "Node.js is not on PATH yet. Reopen Windows and run setup again." }
 $nodeMajor = [int]((node -p "process.versions.node.split('.')[0]").Trim())
 if ($nodeMajor -lt 22) { throw "Node.js 22 or newer is required. Found: $(node --version)" }
+
 if (-not (Find-Command "ollama")) {
   Write-Host "Installing Ollama..."
   winget install --exact --id Ollama.Ollama --accept-package-agreements --accept-source-agreements
-  $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
+  Assert-NativeSuccess "Ollama installation"
+  Refresh-Path
 }
-if (-not (Find-Command "ollama")) { throw "Ollama is not on PATH yet. Reopen PowerShell and run setup again." }
+if (-not (Find-Command "ollama")) { throw "Ollama is not on PATH yet. Reopen Windows and run setup again." }
+
+$ollamaVersionText = (ollama --version 2>&1 | Out-String)
+$versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\.[0-9]+\.[0-9]+')
+if (-not $versionMatch.Success) { throw "Could not determine the Ollama version. Output: $ollamaVersionText" }
+$ollamaVersion = [version]$versionMatch.Value
+if ($ollamaVersion -lt [version]"0.13.3") {
+  Write-Host "Updating Ollama to 0.13.3 or newer (required for the local Responses API)..."
+  winget upgrade --exact --id Ollama.Ollama --accept-package-agreements --accept-source-agreements
+  Assert-NativeSuccess "Ollama update"
+  Refresh-Path
+  $ollamaVersionText = (ollama --version 2>&1 | Out-String)
+  $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\.[0-9]+\.[0-9]+')
+  if (-not $versionMatch.Success -or [version]$versionMatch.Value -lt [version]"0.13.3") {
+    throw "Ollama 0.13.3 or newer is required. Update Ollama from its official Windows app, then run setup again."
+  }
+}
+
 if (Test-Path ".env") {
   $existing = Get-Content ".env" -Raw
   if ($existing -notmatch "(?m)^MODEL_PROVIDER=ollama\s*$") { throw "An existing .env was found. Setup will not overwrite it. Back it up or move it, then retry." }
@@ -34,12 +62,13 @@ OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
 OLLAMA_MODEL=qwen3:4b
 HOST=127.0.0.1
 PORT=8787
-APP_URL=http://localhost:5173
+APP_URL=http://localhost:8787
 SERVER_URL=http://localhost:8787
 SESSION_SECRET=$secret
 DEV_LOGIN=1
 "@ | Set-Content -Encoding ascii ".env"
 }
+
 Write-Host "Starting Ollama (if needed)..."
 try { Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 | Out-Null }
 catch {
@@ -51,13 +80,17 @@ catch {
   }
   if (-not $ready) { throw "Ollama did not start. Open Ollama from the Start menu and retry." }
 }
-Write-Host "Downloading qwen3:4b..."
+Write-Host "Downloading qwen3:4b (this may take a while)..."
 ollama pull qwen3:4b
+Assert-NativeSuccess "Model download"
 Write-Host "Installing project dependencies..."
 npm ci
+Assert-NativeSuccess "Dependency installation"
 Write-Host "Building the app..."
 npm run build
+Assert-NativeSuccess "App build"
+
 Write-Host ""
-Write-Host "Setup complete. Run .\scripts\start-windows.ps1 to launch the app."
-Write-Host "Open http://localhost:8787 in your browser."
-Write-Host "This milestone supports local model chat; local computer control is not implemented yet."
+Write-Host "Setup complete. Double-click START LOCAL GROKBOT.bat to launch the app." -ForegroundColor Green
+Write-Host "The app opens at http://localhost:8787."
+Write-Host "This milestone supports local text chat. Computer control, voice, and connected apps are not local yet."
