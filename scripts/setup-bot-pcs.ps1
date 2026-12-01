@@ -16,6 +16,9 @@ if ($distros -notcontains $Distro) {
   $distros = @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "\x00", '').Trim() } | Where-Object { $_ })
   if ($distros -notcontains $Distro) { throw 'Debian was downloaded but is not registered yet. Restart Windows, open Debian once from the Start menu if prompted, then rerun INSTALL LOCAL GROKBOT.bat.' }
 }
+Write-Host 'Ensuring Debian is running as a WSL2 virtualized distro...'
+& wsl.exe --set-version $Distro 2
+if ($LASTEXITCODE -ne 0) { throw 'Could not convert Debian to WSL2. Enable hardware virtualization, update WSL with: wsl --update, restart Windows, and rerun setup.' }
 $linuxSetup = @'
 set -e
 export DEBIAN_FRONTEND=noninteractive
