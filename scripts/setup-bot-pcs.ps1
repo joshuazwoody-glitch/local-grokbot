@@ -60,9 +60,33 @@ if ($distros -notcontains $Distro) {
     exit 3010
   }
 }
-Write-Host 'Ensuring Debian is running as a WSL2 virtualized distro...'
-& wsl.exe --set-version $Distro 2
-if ($LASTEXITCODE -ne 0) { throw 'Could not convert Debian to WSL2. Enable hardware virtualization, update WSL with: wsl --update, restart Windows, and rerun setup.' }
+Write-Host 'Checking the Debian WSL version...'
+$verboseDistroOutput = (& wsl.exe --list --verbose 2>&1 | Out-String) -replace "\x00", ''
+if ($LASTEXITCODE -ne 0) {
+  throw "Could not query WSL distributions. Run 'wsl --update' in Administrator PowerShell, restart Windows, and retry. WSL output: $verboseDistroOutput"
+}
+$distroVersion = $null
+foreach ($line in ($verboseDistroOutput -split "\r?\n")) {
+  if ($line -match "^\s*\*?\s*$([regex]::Escape($Distro))\s+\S+\s+([12])\s*$") {
+    $distroVersion = [int]$Matches[1]
+    break
+  }
+}
+if ($null -eq $distroVersion) {
+  throw "Debian is installed but its WSL version could not be determined. Run 'wsl --list --verbose' and check that Debian appears, then retry. WSL output: $verboseDistroOutput"
+}
+if ($distroVersion -eq 2) {
+  Write-Host 'Debian is already running as WSL2. Skipping conversion.' -ForegroundColor Green
+} else {
+  Write-Host 'Converting Debian from WSL1 to WSL2...'
+  $ErrorActionPreference = 'Continue'
+  $conversionOutput = (& wsl.exe --set-version $Distro 2 2>&1 | Out-String)
+  $conversionExitCode = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($conversionExitCode -ne 0) {
+    throw "Could not convert Debian to WSL2. Update WSL with 'wsl --update', ensure CPU virtualization and the Windows Virtual Machine Platform feature are enabled, restart Windows, and retry. WSL output: $conversionOutput"
+  }
+}
 $linuxSetup = @'
 set -e
 export DEBIAN_FRONTEND=noninteractive
