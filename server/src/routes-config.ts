@@ -11,6 +11,7 @@ import { BOX_ROOT, chromeProfilePattern, computerState, ensureComputer, linkLega
 import { orgo } from './orgo.js';
 import { runInBotQueue } from './agent/loop.js';
 import { browserClickAt, browserNavigate, browserPressKey, browserScreen, browserTypeFocused } from './local-browser.js';
+import { beginUpdate, checkForUpdate } from './update.js';
 import { consolidateBot, historySize, maybeCompact, memoryConfig } from './agent/memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import { loadHistory } from './store.js';
@@ -22,7 +23,7 @@ import type { LibraryFile, Memory, Skill } from './types.js';
  */
 export const configApi = new Hono<AuthVars>();
 
-for (const p of ['/bots/*', '/skills/*', '/computer/*', '/diagnostics', '/model-provider*']) configApi.use(p, requireUser);
+for (const p of ['/bots/*', '/skills/*', '/computer/*', '/diagnostics', '/model-provider*', '/updates/*']) configApi.use(p, requireUser);
 
 const ownBot = (userId: string, id: string) => {
   const b = getBotRow(id);
@@ -80,6 +81,22 @@ configApi.put('/model-provider', async (c) => {
     saveModelProvider(c.get('user').id, body.provider as ModelProviderId, String(body.model ?? ''), typeof body.apiKey === 'string' ? body.apiKey : undefined, body.clearKey === true);
     return c.json(modelProviderPublic(c.get('user').id));
   } catch (e: any) { return c.json({ error: e?.message ?? 'Could not save provider settings' }, 400); }
+});
+
+configApi.get('/updates/check', async (c) => {
+  try { return c.json(await checkForUpdate()); }
+  catch (e: any) { return c.json({ error: e?.message ?? 'Could not check GitHub for updates' }, 502); }
+});
+
+configApi.post('/updates/install', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as any;
+  try {
+    const latest = await checkForUpdate();
+    if (!latest.updateAvailable) return c.json({ ok: true, upToDate: true, latestCommit: latest.latestCommit });
+    if (body.commit !== latest.latestCommit) return c.json({ error: 'The GitHub version changed since the last check. Check for updates again.' }, 409);
+    const result = beginUpdate(latest.latestCommit);
+    return c.json({ ...result, latestCommit: latest.latestCommit });
+  } catch (e: any) { return c.json({ error: e?.message ?? 'Could not start the update' }, 400); }
 });
 
 configApi.post('/model-provider/test', async (c) => {
