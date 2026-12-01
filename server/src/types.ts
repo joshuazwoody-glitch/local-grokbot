@@ -173,6 +173,8 @@ export interface ComputerState {
   orgoId: string | null;
   error: string | null;
   screens: { botId: string; screenId: string }[];
+  /** False in the Ollama-only Windows build, which does not include the Orgo desktop viewer. */
+  desktopAvailable: boolean;
 }
 
 export interface Toolkit {
