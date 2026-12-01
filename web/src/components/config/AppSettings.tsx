@@ -289,8 +289,10 @@ function AppsSection() {
               <div className="cfg-row__title">{apps === null ? 'Checking…' : apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'} connected` : 'No apps connected yet'}</div>
               <div className="cfg-row__sub">Bots ask before doing anything that changes data in an app.</div>
             </div>
+            <button type="button" className="cfg-btn cfg-btn--secondary" onClick={openApps}>Connect calendar</button>
             <button type="button" className="cfg-btn cfg-btn--primary" onClick={openApps}>{apps?.length ? 'Manage apps' : 'Connect apps'}</button>
           </div>
+          <div className="cfg-field__hint">In the app picker, search for Google Calendar or Outlook and authorize access. Then ask a Bot to read your upcoming events or help plan your day. This connects your calendar account; it does not pair the phone itself.</div>
           {apps?.map((a) => (
             <div key={a.slug} className="cfg-row">
               <ToolkitLogo name={a.name} logo={a.logo} size={28} radius={7} />
