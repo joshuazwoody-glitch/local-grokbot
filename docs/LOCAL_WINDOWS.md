@@ -29,6 +29,8 @@ The first setup needs internet to download software, dependencies, and models. O
 - Bots can navigate to HTTP/HTTPS sites, inspect page text, and capture screenshots through the local Chrome DevTools connection.
 - Browser navigation, opening Chrome, clicks, and text entry pause for user approval before they run; no browser actions are silently approved by default.
 - The launcher reuses an already-running local instance rather than starting a duplicate server.
+- If an existing `.env` is present, setup validates that it selects Ollama, keeps the server on loopback, uses local app/server URLs, and has a sufficiently long session secret; it refuses unsafe or incomplete configuration rather than silently overwriting it.
+- The launcher supports the configured loopback host (`127.0.0.1`, `localhost`, or `::1`) when checking health and opening the app.
 - Server logs are written to `%LOCALAPPDATA%\LocalGrokbot\logs`.
 
 ## What is not local yet
