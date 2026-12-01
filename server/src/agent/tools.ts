@@ -181,7 +181,7 @@ export const TOOLS: ToolDef[] = [
     label: 'Clicking a webpage element',
     impl: async (a, ctx) => {
       const result = await browserClick(ctx.botId, String(a.selector));
-      return { output: JSON.stringify(result), summary: result.detail };
+      return browserImageOutput(result.detail, await browserScreenshot(ctx.botId));
     },
   },
   {
@@ -192,7 +192,7 @@ export const TOOLS: ToolDef[] = [
     label: 'Entering text on a webpage',
     impl: async (a, ctx) => {
       const result = await browserType(ctx.botId, String(a.selector), String(a.text));
-      return { output: JSON.stringify(result), summary: result.detail };
+      return browserImageOutput(result.detail, await browserScreenshot(ctx.botId));
     },
   },
   {
