@@ -117,4 +117,4 @@ Assert-NativeSuccess "App build"
 Write-Host ""
 Write-Host "Setup complete. Double-click START LOCAL GROKBOT.bat to launch the app." -ForegroundColor Green
 Write-Host "The app opens at http://localhost:8787."
-Write-Host "This milestone supports local text chat. Computer control, voice, and connected apps are not local yet."
+Write-Host "This milestone supports local text chat and offline composer dictation. Realtime voice calls, computer control, and connected apps are not local yet."
