@@ -22,9 +22,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not convert Debian to WSL2. Enable hardw
 $linuxSetup = @'
 set -e
 export DEBIAN_FRONTEND=noninteractive
-if ! command -v tigervncserver >/dev/null || ! command -v websockify >/dev/null || ! command -v startxfce4 >/dev/null || ! command -v chromium >/dev/null || ! command -v xdotool >/dev/null || ! command -v scrot >/dev/null; then
+if ! command -v tigervncserver >/dev/null || ! command -v tigervncpasswd >/dev/null || ! command -v websockify >/dev/null || ! command -v startxfce4 >/dev/null || ! command -v chromium >/dev/null || ! command -v xdotool >/dev/null || ! command -v scrot >/dev/null; then
   apt-get update
-  apt-get install -y --no-install-recommends xfce4 xfce4-terminal thunar dbus-x11 tigervnc-standalone-server tigervnc-common websockify chromium procps iproute2 xdotool scrot ca-certificates fonts-liberation
+  apt-get install -y --no-install-recommends xfce4 xfce4-terminal thunar dbus-x11 tigervnc-standalone-server tigervnc-common tigervnc-tools websockify chromium procps iproute2 xdotool scrot ca-certificates fonts-liberation
 fi
 install -d -m 755 /etc
 if [ ! -f /etc/wsl.conf ] || ! printf '%s\n' '[automount]' 'enabled=false' '[interop]' 'enabled=false' 'appendWindowsPath=false' | cmp -s - /etc/wsl.conf; then
@@ -38,6 +38,7 @@ EOF
   echo LOCAL_GROKBOT_WSL_CONFIG_CHANGED
 fi
 command -v tigervncserver
+command -v tigervncpasswd
 command -v websockify
 command -v startxfce4
 command -v chromium
