@@ -1,6 +1,6 @@
-import OpenAI from 'openai';
 import { db, now } from '../db.js';
 import { env } from '../env.js';
+import { llm } from '../llm.js';
 import { newId, sha256 } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
 import { appendHistory, appendRow, emitBot, getBotRow, getRow, loadHistory, setLive, updateRow } from '../store.js';
@@ -10,8 +10,6 @@ import { systemPrompt } from './prompt.js';
 import { repairHistory } from './history.js';
 import { maybeCompact, noteUsage } from './memory.js';
 import { activityFor, functionSchemas, humanizeSlug, policyFor, runComposioTool, toolMap, type ToolCtx, type ToolResult } from './tools.js';
-
-const xai = new OpenAI({ apiKey: env.xaiKey, baseURL: 'https://api.x.ai/v1', timeout: 360_000 });
 
 export type Trigger =
   | { type: 'user'; text: string }
@@ -130,8 +128,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     const tools = [
       ...functionSchemas(),
       ...(await composioTools(userId)),
-      { type: 'web_search' },
-      { type: 'x_search' },
+      ...(env.modelProvider === 'xai' ? [{ type: 'web_search' }, { type: 'x_search' }] : []),
     ];
 
     for (let step = 0; step < MAX_STEPS; step++) {
@@ -260,26 +257,28 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
   const input = [{ role: 'system', content: await systemPrompt(userId, botId) }, ...pruneImages(repairHistory(history))];
 
   const body: any = {
-    model: env.xaiModel,
+    model: env.modelName,
     input,
     tools,
     reasoning: { effort: bot.effort ?? 'medium' },
     store: false,
-    include: ['reasoning.encrypted_content'],
-    prompt_cache_key: `teammates:${botId}:${bot.generation}`,
-    safety_identifier: sha256(userId).slice(0, 32),
+    ...(env.modelProvider === 'xai' ? {
+      include: ['reasoning.encrypted_content'],
+      prompt_cache_key: `teammates:${botId}:${bot.generation}`,
+      safety_identifier: sha256(userId).slice(0, 32),
+    } : {}),
     stream: true,
   };
 
   let stream: any;
   try {
-    stream = await xai.responses.create(body, { signal });
+    stream = await llm.responses.create(body, { signal });
   } catch (e: any) {
     // If a Composio tool schema is rejected, retry with only our own tools.
     if (e?.status === 400 && tools.length > functionSchemas().length + 2) {
       console.warn('[agent] 400 with composio tools, retrying without:', e?.message);
-      body.tools = [...functionSchemas(), { type: 'web_search' }, { type: 'x_search' }];
-      stream = await xai.responses.create(body, { signal });
+      body.tools = [...functionSchemas()];
+      stream = await llm.responses.create(body, { signal });
     } else throw e;
   }
 
