@@ -19,7 +19,7 @@ import type { LibraryFile, Memory, Skill } from './types.js';
  */
 export const configApi = new Hono<AuthVars>();
 
-for (const p of ['/bots/*', '/skills/*', '/computer/*']) configApi.use(p, requireUser);
+for (const p of ['/bots/*', '/skills/*', '/computer/*', '/diagnostics']) configApi.use(p, requireUser);
 
 const ownBot = (userId: string, id: string) => {
   const b = getBotRow(id);
@@ -31,6 +31,41 @@ const toSkill = (s: any): Skill => ({ id: s.id, botId: s.bot_id, name: s.name, d
 const listSkills = (botId: string) => (db.prepare('SELECT * FROM skills WHERE bot_id=? ORDER BY created_at ASC').all(botId) as any[]).map(toSkill);
 
 // ---------- settings bundle ----------
+
+// ---------- local runtime diagnostics ----------
+
+configApi.get('/diagnostics', async (c) => {
+  const checks: { name: string; status: 'ok' | 'warning' | 'error'; detail: string }[] = [];
+  try {
+    const integrity = db.pragma('quick_check') as any[];
+    checks.push({ name: 'Local database', status: integrity[0]?.quick_check === 'ok' ? 'ok' : 'error', detail: integrity[0]?.quick_check ?? 'No integrity result' });
+  } catch (e: any) {
+    checks.push({ name: 'Local database', status: 'error', detail: String(e?.message ?? e).slice(0, 160) });
+  }
+  if (env.modelProvider === 'ollama') {
+    try {
+      const base = new URL(env.modelBaseUrl);
+      base.pathname = '/api/tags';
+      base.search = '';
+      const response = await fetch(base, { signal: AbortSignal.timeout(2500) });
+      if (!response.ok) checks.push({ name: 'Ollama', status: 'error', detail: `Ollama returned HTTP ${response.status}` });
+      else {
+        const payload = await response.json() as { models?: { name?: string }[] };
+        const names = (payload.models ?? []).map((m) => m.name).filter(Boolean) as string[];
+        const found = names.some((name) => name === env.modelName || name.startsWith(`${env.modelName}:`));
+        checks.push({ name: 'Ollama', status: 'ok', detail: `Connected · ${names.length} model(s) installed` });
+        checks.push({ name: 'Selected model', status: found ? 'ok' : 'warning', detail: found ? env.modelName : `${env.modelName} not found in Ollama's installed models` });
+      }
+    } catch (e: any) {
+      checks.push({ name: 'Ollama', status: 'error', detail: e?.name === 'TimeoutError' ? 'Timed out after 2.5 seconds' : 'Could not reach the configured Ollama server' });
+    }
+  } else {
+    checks.push({ name: 'Model provider', status: env.xaiKey ? 'ok' : 'error', detail: env.xaiKey ? `xAI configured · ${env.xaiModel}` : 'XAI_API_KEY is missing' });
+  }
+  checks.push({ name: 'Connected apps', status: env.composioKey ? 'ok' : 'warning', detail: env.composioKey ? 'Composio is configured' : 'Composio is not configured; app integrations are unavailable' });
+  checks.push({ name: 'Bot desktop', status: env.orgoKey ? 'ok' : 'warning', detail: env.orgoKey ? 'Orgo desktop service is configured' : 'Full desktop control is not enabled in this local setup' });
+  return c.json({ checkedAt: now(), checks });
+});
 
 configApi.get('/bots/:id/settings', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
@@ -50,6 +85,27 @@ configApi.get('/bots/:id/settings', (c) => {
       lastCompaction: lastCompaction ?? null,
     },
   });
+});
+
+// ---------- portable Bot backup ----------
+
+configApi.get('/bots/:id/export', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const rows = db.prepare('SELECT generation, seq, kind, body, created_at FROM rows WHERE bot_id=? ORDER BY generation ASC, seq ASC').all(b.id) as any[];
+  const payload = {
+    format: 'local-grokbot-bot-export', version: 1, exportedAt: new Date().toISOString(),
+    bot: { id: b.id, name: b.name, label: b.label, description: b.description, instructions: b.instructions, avatarShape: b.avatar_shape, avatarColor: b.avatar_color, mode: b.mode, effort: b.effort, voice: b.voice, voiceSpeed: b.voice_speed, voiceLanguage: b.voice_language },
+    conversations: rows.map((r) => ({ generation: r.generation, sequence: r.seq, kind: r.kind, body: JSON.parse(r.body), createdAt: r.created_at })),
+    memories: db.prepare('SELECT text, created_at AS createdAt FROM memories WHERE bot_id=? ORDER BY created_at ASC').all(b.id),
+    skills: db.prepare('SELECT name, description, body, created_at AS createdAt, updated_at AS updatedAt FROM skills WHERE bot_id=? ORDER BY created_at ASC').all(b.id),
+    routines: db.prepare('SELECT name, prompt, schedule, timezone, enabled, created_at AS createdAt FROM routines WHERE bot_id=? ORDER BY created_at ASC').all(b.id),
+    tasks: db.prepare('SELECT title, state, note, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE bot_id=? ORDER BY created_at ASC').all(b.id),
+  };
+  const filename = `${String(b.name).replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '').slice(0, 48) || 'bot'}-backup.json`;
+  c.header('Content-Disposition', `attachment; filename="${filename}"`);
+  c.header('Cache-Control', 'no-store');
+  return c.json(payload);
 });
 
 // ---------- skills ----------
