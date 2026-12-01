@@ -68,8 +68,18 @@ if ($setupOutput -match 'LOCAL_GROKBOT_WSL_CONFIG_CHANGED') {
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $envPath = Join-Path $projectRoot '.env'
 if (Test-Path $envPath) {
-  $content = Get-Content $envPath -Raw
-  if ($content -match '(?m)^LOCAL_DESKTOP_ENABLED=') { $content = [regex]::Replace($content, '(?m)^LOCAL_DESKTOP_ENABLED=.*
+  $envLines = @((Get-Content $envPath -Raw) -split "\r?\n")
+  $hasEnabled = $false
+  $hasDistro = $false
+  for ($i = 0; $i -lt $envLines.Count; $i++) {
+    if ($envLines[$i] -match '^LOCAL_DESKTOP_ENABLED=') { $envLines[$i] = 'LOCAL_DESKTOP_ENABLED=1'; $hasEnabled = $true }
+    if ($envLines[$i] -match '^LOCAL_DESKTOP_DISTRO=') { $envLines[$i] = 'LOCAL_DESKTOP_DISTRO=Debian'; $hasDistro = $true }
+  }
+  if (-not $hasEnabled) { $envLines += 'LOCAL_DESKTOP_ENABLED=1' }
+  if (-not $hasDistro) { $envLines += 'LOCAL_DESKTOP_DISTRO=Debian' }
+  $envText = [string]::Join([Environment]::NewLine, $envLines)
+  [System.IO.File]::WriteAllText($envPath, $envText, [System.Text.UTF8Encoding]::new($false))
+} else { throw 'The .env file is missing. Run the main Windows installer first.' }
 Write-Host 'Bot-owned desktop runtime installed. Each Bot will receive its own Linux account, desktop session, and persistent home directory.' -ForegroundColor Green
 , 'LOCAL_DESKTOP_ENABLED=1') }
   else { $content += [Environment]::NewLine + 'LOCAL_DESKTOP_ENABLED=1' }
