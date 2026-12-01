@@ -62,18 +62,48 @@ if (-not (Find-Chrome)) {
 }
 if (-not (Find-Chrome)) { throw "Google Chrome was not found after installation. Install Chrome, then run setup again." }
 
-if (-not (Find-Command "py")) {
+function Find-Python311 {
+  $candidates = @(
+    "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe",
+    "$env:ProgramFiles\Python311\python.exe",
+    "\${env:ProgramFiles(x86)}\Python311\python.exe",
+    "C:\Python311\python.exe"
+  )
+  foreach ($registryPath in @(
+    "HKCU:\Software\Python\PythonCore\3.11\InstallPath",
+    "HKLM:\Software\Python\PythonCore\3.11\InstallPath",
+    "HKLM:\Software\WOW6432Node\Python\PythonCore\3.11\InstallPath"
+  )) {
+    if (Test-Path $registryPath) {
+      $installPath = (Get-ItemProperty -Path $registryPath -ErrorAction SilentlyContinue).'(default)'
+      if ($installPath) { $candidates += (Join-Path $installPath "python.exe") }
+    }
+  }
+  $pythonCommand = Get-Command "python.exe" -ErrorAction SilentlyContinue
+  if ($pythonCommand -and $pythonCommand.Source -notlike "*\WindowsApps\*") { $candidates += $pythonCommand.Source }
+  foreach ($candidate in ($candidates | Select-Object -Unique)) {
+    if (-not (Test-Path $candidate)) { continue }
+    $versionOutput = & $candidate --version 2>&1
+    if ($LASTEXITCODE -eq 0 -and ($versionOutput | Out-String) -match 'Python 3\.11\.') { return $candidate }
+  }
+  return $null
+}
+
+$python311 = Find-Python311
+if (-not $python311) {
   Write-Host "Installing Python 3.11 for offline dictation..."
   winget install --exact --id Python.Python.3.11 --accept-package-agreements --accept-source-agreements
   Assert-NativeSuccess "Python installation"
   Refresh-Path
+  $python311 = Find-Python311
 }
-if (-not (Find-Command "py")) { throw "Python Launcher (py) was not found. Install Python 3.11, then run setup again." }
-py -3.11 --version
-Assert-NativeSuccess "Python 3.11 check"
+if (-not $python311) {
+  throw "Python 3.11 was installed or reported by winget, but its executable could not be located. Close this window, reopen PowerShell, and run INSTALL LOCAL GROKBOT.bat again. If it still fails, install Python 3.11 from python.org and retry."
+}
+Write-Host "Using Python 3.11 at $python311"
 if (-not (Test-Path ".venv-whisper\Scripts\python.exe")) {
   Write-Host "Creating the private offline-dictation environment..."
-  py -3.11 -m venv .venv-whisper
+  & $python311 -m venv .venv-whisper
   Assert-NativeSuccess "Whisper virtual environment"
 }
 $whisperPython = Join-Path $PWD ".venv-whisper\Scripts\python.exe"
