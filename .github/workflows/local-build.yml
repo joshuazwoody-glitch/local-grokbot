@@ -42,8 +42,14 @@ jobs:
         run: |
           $files = @('scripts/setup-windows.ps1', 'scripts/start-windows.ps1', 'scripts/stop-windows.ps1')
           foreach ($file in $files) {
+            Write-Host "Validating $file"
             $tokens = $null
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
-            if ($errors.Count -gt 0) { throw ($errors | Out-String) }
+            if ($errors.Count -gt 0) {
+              foreach ($parseError in $errors) {
+                Write-Host "$($parseError.Extent.StartLineNumber): $($parseError.Message) [$($parseError.Extent.Text)]"
+              }
+              throw "PowerShell syntax validation failed for $file."
+            }
           }
