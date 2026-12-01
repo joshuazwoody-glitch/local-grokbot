@@ -282,11 +282,12 @@ export const TOOLS: ToolDef[] = [
     activity: 'drafting_file',
     label: 'Saving notes',
     impl: async (a, ctx) => {
-      const name = String(a.filename).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'file.txt';
+      const requestedName = String(a.filename ?? '').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120);
+      const name = !requestedName || requestedName === '.' || requestedName === '..' ? 'file.txt' : requestedName;
       const content = String(a.content ?? '');
       if (Buffer.byteLength(content, 'utf8') > 2 * 1024 * 1024) throw new Error('Local file saves are limited to 2 MB per file.');
       if (!env.orgoKey) {
-        const dataRoot = process.env.LOCALAPPDATA || path.join(homedir(), 'AppData', 'Local');
+        const dataRoot = process.env.LOCALAPPDATA || (process.platform === 'win32' ? path.join(homedir(), 'AppData', 'Local') : path.join(homedir(), '.local', 'share'));
         const dir = path.join(dataRoot, 'LocalGrokbot', 'files', ctx.botId.replace(/[^a-zA-Z0-9_-]/g, '_'));
         await fs.mkdir(dir, { recursive: true });
         const destination = path.join(dir, name);
