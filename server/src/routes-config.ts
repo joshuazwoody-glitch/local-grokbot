@@ -10,6 +10,7 @@ import { getBotRow, listRoutines, listTasks } from './store.js';
 import { BOX_ROOT, chromeProfilePattern, computerState, ensureComputer, linkLegacyBoxRoot } from './computer.js';
 import { orgo } from './orgo.js';
 import { runInBotQueue } from './agent/loop.js';
+import { browserClickAt, browserNavigate, browserPressKey, browserScreen, browserTypeFocused } from './local-browser.js';
 import { consolidateBot, historySize, maybeCompact, memoryConfig } from './agent/memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import { loadHistory } from './store.js';
@@ -125,6 +126,47 @@ configApi.get('/bots/:id/export', (c) => {
   c.header('Content-Disposition', `attachment; filename="${filename}"`);
   c.header('Cache-Control', 'no-store');
   return c.json(payload);
+});
+
+// ---------- per-Bot local browser desktop (separate Chrome profile per Bot) ----------
+
+configApi.get('/bots/:id/local-screen', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  try { return c.json(await browserScreen(b.id)); }
+  catch (e: any) { return c.json({ error: e?.message ?? 'Local browser is unavailable' }, 503); }
+});
+
+configApi.post('/bots/:id/local-screen/navigate', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json().catch(() => ({})) as any;
+  try { await browserNavigate(b.id, String(body.url ?? '')); return c.json(await browserScreen(b.id)); }
+  catch (e: any) { return c.json({ error: e?.message ?? 'Could not navigate' }, 400); }
+});
+
+configApi.post('/bots/:id/local-screen/click', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json().catch(() => ({})) as any;
+  try { await browserClickAt(b.id, Number(body.x), Number(body.y)); return c.json({ ok: true }); }
+  catch (e: any) { return c.json({ error: e?.message ?? 'Could not click' }, 400); }
+});
+
+configApi.post('/bots/:id/local-screen/type', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json().catch(() => ({})) as any;
+  try { await browserTypeFocused(b.id, String(body.text ?? '')); return c.json({ ok: true }); }
+  catch (e: any) { return c.json({ error: e?.message ?? 'Could not type' }, 400); }
+});
+
+configApi.post('/bots/:id/local-screen/key', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json().catch(() => ({})) as any;
+  try { await browserPressKey(b.id, String(body.key ?? '')); return c.json({ ok: true }); }
+  catch (e: any) { return c.json({ error: e?.message ?? 'Could not press key' }, 400); }
 });
 
 // ---------- skills ----------
