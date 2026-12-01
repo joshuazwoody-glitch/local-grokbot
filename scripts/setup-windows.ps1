@@ -62,6 +62,7 @@ if (-not (Find-Chrome)) {
 }
 if (-not (Find-Chrome)) { throw "Google Chrome was not found after installation. Install Chrome, then run setup again." }
 
+# Resolve the interpreter itself; the Windows py launcher may not enumerate a winget-installed runtime.
 function Find-Python311 {
   $candidates = @(
     "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe",
