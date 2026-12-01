@@ -46,6 +46,9 @@ export const env = {
   /** Optional integrations; local-only mode does not require either service. */
   composioKey: process.env.COMPOSIO_API_KEY ?? '',
   orgoKey: process.env.ORGO_API_KEY ?? '',
+  /** Local per-Bot XFCE desktops hosted in a private WSL2 Debian distro on Windows. */
+  localDesktopEnabled: process.env.LOCAL_DESKTOP_ENABLED === '1' && process.platform === 'win32',
+  localDesktopDistro: process.env.LOCAL_DESKTOP_DISTRO ?? 'Debian',
   /** Orgo workspace that holds every user's box. */
   orgoWorkspaceId: process.env.ORGO_WORKSPACE_ID ?? '',
   /** Orgo box size for new users. */
