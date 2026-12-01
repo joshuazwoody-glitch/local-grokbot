@@ -100,6 +100,7 @@ if ($ollamaVersion -lt [version]"0.13.3") {
   }
 }
 
+# Preserve existing settings; validate local-only requirements instead of silently rewriting .env.
 if (Test-Path ".env") {
   $existing = Get-Content ".env" -Raw
   $provider = Get-EnvSetting $existing "MODEL_PROVIDER"
