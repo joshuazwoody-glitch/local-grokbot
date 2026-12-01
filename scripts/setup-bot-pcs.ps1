@@ -22,25 +22,35 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not convert Debian to WSL2. Enable hardw
 $linuxSetup = @'
 set -e
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --no-install-recommends xfce4 xfce4-terminal thunar dbus-x11 tigervnc-standalone-server tigervnc-common websockify chromium procps iproute2 xdotool scrot ca-certificates fonts-liberation
+if ! command -v tigervncserver >/dev/null || ! command -v websockify >/dev/null || ! command -v startxfce4 >/dev/null || ! command -v chromium >/dev/null || ! command -v xdotool >/dev/null || ! command -v scrot >/dev/null; then
+  apt-get update
+  apt-get install -y --no-install-recommends xfce4 xfce4-terminal thunar dbus-x11 tigervnc-standalone-server tigervnc-common websockify chromium procps iproute2 xdotool scrot ca-certificates fonts-liberation
+fi
 install -d -m 755 /etc
-cat > /etc/wsl.conf <<'EOF'
+if [ ! -f /etc/wsl.conf ] || ! printf '%s\n' '[automount]' 'enabled=false' '[interop]' 'enabled=false' 'appendWindowsPath=false' | cmp -s - /etc/wsl.conf; then
+  cat > /etc/wsl.conf <<'EOF'
 [automount]
 enabled=false
 [interop]
 enabled=false
 appendWindowsPath=false
 EOF
+  echo LOCAL_GROKBOT_WSL_CONFIG_CHANGED
+fi
 command -v tigervncserver
 command -v websockify
 command -v startxfce4
 command -v chromium
+command -v xdotool
+command -v scrot
 '@
-Write-Host 'Installing the Linux desktop, browser, and private screen relay. This may take several minutes...'
-& wsl.exe -d $Distro -u root -- bash -lc $linuxSetup
+Write-Host 'Installing the Linux desktop, browser, and private screen relay. This may take several minutes on first setup...'
+$setupOutput = & wsl.exe -d $Distro -u root -- bash -lc $linuxSetup
 if ($LASTEXITCODE -ne 0) { throw 'Linux desktop installation failed. Check the WSL output above, then rerun INSTALL LOCAL GROKBOT.bat.' }
-& wsl.exe --terminate $Distro 2>$null | Out-Null
+if ($setupOutput -match 'LOCAL_GROKBOT_WSL_CONFIG_CHANGED') {
+  Write-Host 'Applying the WSL security settings by restarting the Debian distro...'
+  & wsl.exe --terminate $Distro 2>$null | Out-Null
+}
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $envPath = Join-Path $projectRoot '.env'
 if (Test-Path $envPath) {
