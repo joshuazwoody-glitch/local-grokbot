@@ -7,7 +7,7 @@ This branch adds a guided Windows setup for the original Orgo Teammates / Grokbo
 1. Download the branch ZIP from [your local-grokbot fork](https://github.com/joshuazwoody-glitch/local-grokbot/archive/refs/heads/feature/local-windows-runtime.zip).
 2. Extract the ZIP to a normal folder (do not run it from inside the ZIP preview).
 3. Double-click **INSTALL LOCAL GROKBOT.bat**.
-4. Wait for Node.js, Ollama, Python, the Qwen and Whisper models, dependencies, and the app build to finish. First setup takes longer because it downloads both local AI models.
+4. Wait for Node.js, Ollama, Google Chrome, Python, the Qwen and Whisper models, dependencies, and the app build to finish. First setup takes longer because it downloads both local AI models.
 5. Double-click **START LOCAL GROKBOT.bat** whenever you want to use it.
 6. Double-click **STOP LOCAL GROKBOT.bat** to stop the local server.
 
@@ -25,19 +25,23 @@ The first setup needs internet to download software, dependencies, and models. O
 - The setup checks for Node.js 22.22.3+ and Ollama 0.13.3+.
 - Dependency installation uses npm 11's install-script policy. The reviewed esbuild scripts are allowed, while better-sqlite3's implicit source-build step is denied so its bundled native prebuild can be used without Visual Studio C++ Build Tools.
 - The launcher checks that Ollama is responding and that the configured model is present, starts the app in the background, waits for the local health endpoint, then opens the browser.
+- Local browser automation launches Google Chrome on this PC with a separate persistent profile for each Bot.
+- Bots can navigate to HTTP/HTTPS sites, inspect page text, and capture screenshots through the local Chrome DevTools connection.
+- Browser clicks and text entry pause for user approval before they run; no browser actions are silently approved by default.
 - The launcher reuses an already-running local instance rather than starting a duplicate server.
 - Server logs are written to `%LOCALAPPDATA%\LocalGrokbot\logs`.
 
 ## What is not local yet
 
-This is not a complete offline clone yet. The original computer implementation still expects an Orgo Linux computer, so live desktop control, browser automation through the agent, and the noVNC viewer are unavailable in this local-only profile. Realtime voice calls and voice previews still use xAI and are disabled in local mode. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
+This is not a complete offline clone yet. The original computer implementation still expects an Orgo Linux computer, so full desktop control and the noVNC live viewer are unavailable in this local-only profile. Local browser automation is an initial Chrome-based adapter, not full desktop control, and still needs end-to-end testing on a real Windows PC. Realtime voice calls and voice previews still use xAI and are disabled in local mode. Connected-app integrations still need Composio. Online search also needs internet access and an enabled provider.
 
-The next engineering milestone is a local browser/desktop adapter, followed by a proper signed Windows installer and end-to-end tests. Do not treat the current batch files as a standalone installer package.
+The next engineering milestones are real Windows browser tests, a local desktop-control adapter, a proper signed Windows installer, and end-to-end tests. Do not treat the current batch files as a standalone installer package.
 
 ## Requirements
 
 - Windows 10/11 (64-bit x64)
 - Windows Package Manager (winget)
+- Google Chrome (installed by setup)
 - Node.js 22.22.3 or newer
 - Python 3.11 (installed by the setup script)
 - Internet connection for first-time setup
