@@ -3,8 +3,17 @@ $ProgressPreference = 'SilentlyContinue'
 $Distro = 'Debian'
 Write-Host ''
 Write-Host 'Installing Bot-owned Linux desktops (WSL2 + XFCE + Chromium + TigerVNC)...' -ForegroundColor Cyan
-if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
-  throw 'Windows Subsystem for Linux is not installed. Open PowerShell as Administrator and run: wsl --install --no-launch. Restart Windows, then run INSTALL LOCAL GROKBOT.bat again.'
+$wslCommand = Get-Command wsl.exe -ErrorAction SilentlyContinue
+if (-not $wslCommand) {
+  throw 'WSL2 is required for Bot-owned desktops. Open PowerShell as Administrator and run: wsl --install --no-launch. Restart Windows if prompted, then rerun INSTALL LOCAL GROKBOT.bat.'
+}
+$previousErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$wslStatusOutput = (& wsl.exe --status 2>&1 | Out-String)
+$wslStatusExitCode = $LASTEXITCODE
+$ErrorActionPreference = $previousErrorActionPreference
+if ($wslStatusExitCode -ne 0 -or $wslStatusOutput -match 'Windows Subsystem for Linux is not installed') {
+  throw 'WSL2 is not installed or not ready. Open PowerShell as Administrator and run: wsl --install --no-launch. Restart Windows if prompted, then rerun INSTALL LOCAL GROKBOT.bat.'
 }
 try { & wsl.exe --set-default-version 2 | Out-Null } catch { throw 'WSL2 could not be enabled. Enable CPU virtualization in BIOS/UEFI, install WSL with: wsl --install, restart Windows, and rerun setup.' }
 $distros = @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "\x00", '').Trim() } | Where-Object { $_ })
