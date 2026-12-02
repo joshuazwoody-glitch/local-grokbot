@@ -72,25 +72,48 @@ export function ComputerViewer() {
     if (!bot || !running || !screenRef.current) return;
     let disposed = false;
     let rfb: RFBType | null = null;
+    let connectionTimer: number | undefined;
+    const failIfStillConnecting = () => {
+      if (!disposed) setConn((current) => current === 'connecting' ? 'error' : current);
+    };
     setConn('connecting');
+    // A relay can accept the WebSocket but stall during the VNC handshake. noVNC
+    // does not always emit a disconnect event for every failed handshake, so bound
+    // the connecting state and give the user a usable retry instead of a spinner.
+    connectionTimer = window.setTimeout(failIfStillConnecting, 25_000);
     (async () => {
       const { default: RFB } = await import('@novnc/novnc');
       if (disposed || !screenRef.current) return;
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const url = `${proto}://${location.host}/api/bots/${bot.id}/screen?mode=${mode}`;
+      const url = `${proto}://${location.host}/api/bots/${encodeURIComponent(bot.id)}/screen?mode=${mode}`;
       rfb = new RFB(screenRef.current, url, { shared: true });
       rfb.viewOnly = mode === 'watch';
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
       rfb.background = 'transparent';
       rfb.focusOnClick = mode === 'control';
-      rfb.addEventListener('connect', () => { if (!disposed) { setConn('connected'); if (mode === 'control') rfb?.focus(); } });
-      rfb.addEventListener('disconnect', (e) => { if (!disposed) setConn((e as CustomEvent<{ clean: boolean }>).detail?.clean ? 'disconnected' : 'error'); });
-      rfb.addEventListener('securityfailure', () => { if (!disposed) setConn('error'); });
+      rfb.addEventListener('connect', () => {
+        if (disposed) return;
+        if (connectionTimer !== undefined) window.clearTimeout(connectionTimer);
+        setConn('connected');
+        if (mode === 'control') rfb?.focus();
+      });
+      rfb.addEventListener('disconnect', (e) => {
+        if (connectionTimer !== undefined) window.clearTimeout(connectionTimer);
+        if (!disposed) setConn((e as CustomEvent<{ clean: boolean }>).detail?.clean ? 'disconnected' : 'error');
+      });
+      rfb.addEventListener('securityfailure', () => {
+        if (connectionTimer !== undefined) window.clearTimeout(connectionTimer);
+        if (!disposed) setConn('error');
+      });
       rfbRef.current = rfb;
-    })().catch(() => setConn('error'));
+    })().catch(() => {
+      if (connectionTimer !== undefined) window.clearTimeout(connectionTimer);
+      if (!disposed) setConn('error');
+    });
     return () => {
       disposed = true;
+      if (connectionTimer !== undefined) window.clearTimeout(connectionTimer);
       try { rfb?.disconnect(); } catch { /* already closed */ }
       rfbRef.current = null;
       if (screenRef.current) screenRef.current.innerHTML = '';
