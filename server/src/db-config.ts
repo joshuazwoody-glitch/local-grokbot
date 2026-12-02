@@ -15,6 +15,7 @@ function addColumn(table: string, col: string, ddl: string) {
 }
 
 addColumn('skills', 'description', "TEXT NOT NULL DEFAULT ''");
+addColumn('model_provider_settings', 'base_url', "TEXT NOT NULL DEFAULT ''");
 addColumn('skills', 'updated_at', 'INTEGER');
 /** 'chat' = saved by the bot's remember tool, 'learned' = extracted by consolidation. */
 addColumn('memories', 'source', "TEXT NOT NULL DEFAULT 'chat'");
@@ -41,5 +42,6 @@ CREATE TABLE IF NOT EXISTS compactions (
 export const configSchemaReady = true;
 
 
-db.exec('CREATE TABLE IF NOT EXISTS model_provider_keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, model TEXT NOT NULL, api_key_enc TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, priority INTEGER NOT NULL DEFAULT 100, failures INTEGER NOT NULL DEFAULT 0, cooldown_until INTEGER, created_at INTEGER NOT NULL)');
+db.exec('CREATE TABLE IF NOT EXISTS model_provider_keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, model TEXT NOT NULL, api_key_enc TEXT NOT NULL, base_url TEXT NOT NULL DEFAULT \'\', enabled INTEGER NOT NULL DEFAULT 1, priority INTEGER NOT NULL DEFAULT 100, failures INTEGER NOT NULL DEFAULT 0, cooldown_until INTEGER, created_at INTEGER NOT NULL)');
+addColumn('model_provider_keys', 'base_url', "TEXT NOT NULL DEFAULT ''");
 db.exec('CREATE INDEX IF NOT EXISTS idx_model_provider_keys_user ON model_provider_keys(user_id, enabled, priority, created_at)');
