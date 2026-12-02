@@ -73,11 +73,34 @@ function UpdatesSection() {
   const [updateNote, setUpdateNote] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
+  const [installedVersion, setInstalledVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    const pendingVersion = sessionStorage.getItem('local-grokbot-update-target');
+    void configApi.checkUpdates().then((status) => {
+      const installed = status.currentCommit.slice(0, 7);
+      const latest = status.latestCommit.slice(0, 7);
+      setInstalledVersion(installed);
+      setLatestVersion(latest);
+      if (pendingVersion) {
+        if (status.currentCommit === pendingVersion) {
+          setUpdateNote(`Update successful · v${installed} is now installed.`);
+          setUpdateError(null);
+        } else {
+          setUpdateError(`Update could not be confirmed. Installed v${installed}; expected v${pendingVersion.slice(0, 7)}.`);
+        }
+        sessionStorage.removeItem('local-grokbot-update-target');
+      }
+    }).catch((e) => {
+      if (pendingVersion) setUpdateError(`Could not verify the update: ${(e as Error).message}`);
+    });
+  }, []);
 
   const checkAndInstall = async () => {
     setChecking(true); setUpdateError(null); setUpdateNote('Checking GitHub for the latest version…');
     try {
       const latest = await configApi.checkUpdates();
+      setInstalledVersion(latest.currentCommit.slice(0, 7));
       setLatestVersion(latest.latestCommit.slice(0, 7));
       if (!latest.updateAvailable) {
         setUpdateNote('You’re up to date. No update is needed.');
@@ -86,6 +109,7 @@ function UpdatesSection() {
       setChecking(false);
       setInstalling(true);
       setUpdateNote(`Found an update (${latest.latestCommit.slice(0, 7)}). Installing it now. Your conversations, Bots, settings, and local desktop files will be kept. The app will briefly restart.`);
+      sessionStorage.setItem('local-grokbot-update-target', latest.latestCommit);
       const result = await configApi.installUpdate(latest.latestCommit);
       if (result.upToDate) {
         setUpdateNote('GitHub already has the latest version installed. You’re up to date.');
@@ -102,6 +126,7 @@ function UpdatesSection() {
       };
       window.setTimeout(reloadWhenReady, 8000);
     } catch (e) {
+      sessionStorage.removeItem('local-grokbot-update-target');
       setUpdateError((e as Error).message);
       setUpdateNote(null);
       setChecking(false);
@@ -122,7 +147,8 @@ function UpdatesSection() {
             {checking ? 'Checking GitHub…' : installing ? 'Installing update…' : 'Check for updates'}
           </button>
         </div>
-        {latestVersion && <div className="cfg-field__hint">Latest GitHub commit: {latestVersion}</div>}
+        <div className="cfg-field__hint">Installed version: {installedVersion ? `v${installedVersion}` : 'Checking…'}</div>
+        {latestVersion && <div className="cfg-field__hint">Latest GitHub version: v{latestVersion}</div>}
         {updateNote && <div className="cfg-field__hint" role="status">{updateNote}</div>}
         {updateError && <div className="cfg-error cfg-error--inset" role="alert">{updateError}</div>}
         <div className="cfg-field__hint">The updater waits for active Bot tasks to finish, backs up application code, preserves your .env, conversations, settings, Bot desktops, browser profiles and files, then rebuilds and restarts the app. If installation fails, it attempts to restore the previous code. No separate ZIP download or manual restart is needed.</div>
