@@ -90,7 +90,9 @@ function triggerItem(t: Trigger): any | null {
   switch (t.type) {
     case 'user': return { role: 'user', content: t.text };
     case 'routine': return { role: 'user', content: `[Routine "${t.name}" is running now. Do this:]\n${t.prompt}` };
-    case 'bot': return { role: 'user', content: `[Delegated task from ${t.fromName}, another Bot on the team. Complete the requested work, then give a clear concise final report including results, blockers, and anything still needing attention. Your final report is automatically returned to ${t.fromName}; do NOT use send_to_bot just to report back to that sender. You may still contact another Bot if you genuinely need to delegate a separate task.]\n${t.text}` };
+    case 'bot': return { role: 'user', content: t.text.startsWith('Delegation result from ')
+      ? `[A delegated Bot has returned its result. Incorporate it into the original task, continue any remaining work, and provide the final answer to the user. Do not send a reply back to the reporting Bot unless you need a genuine follow-up.]\n${t.text}`
+      : `[Delegated task from ${t.fromName}, another Bot on the team. Complete the requested work, then give a clear concise final report including results, blockers, and anything still needing attention. Your final report is automatically returned to ${t.fromName}; do NOT use send_to_bot just to report back to that sender. You may still contact another Bot if you genuinely need to delegate a separate task.]\n${t.text}` };
     case 'system': return { role: 'user', content: `[System notice] ${t.text}` };
     case 'resume': return null;
   }
@@ -169,7 +171,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (!stillPending) setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null });
 
     // Automatically return completed delegated work to its sender.
-    if ((completed || turnFailure) && !stillPending && trigger.type === 'bot' && trigger.depth < 3) {
+    if ((completed || turnFailure) && !stillPending && trigger.type === 'bot' && !trigger.text.startsWith('Delegation result from ') && trigger.depth < 3) {
       const sender = db.prepare('SELECT id, user_id FROM bots WHERE id=?').get(trigger.fromBotId) as any;
       if (sender && sender.user_id === userId) {
         const last = db.prepare("SELECT body FROM rows WHERE bot_id=? AND seq>? AND kind='message' ORDER BY seq DESC LIMIT 1").get(botId, startSeq) as any;
