@@ -434,8 +434,9 @@ export const TOOLS: ToolDef[] = [
         const interval = Number(a.interval_minutes);
         if (!Number.isInteger(interval) || interval < 1 || interval > 1440) return { output: 'interval_minutes must be a whole number from 1 to 1440.' };
         if (schedule) return { output: 'Supply schedule or interval_minutes, not both.' };
-        schedule = interval < 60 ? `*/${interval} * * * *` : interval === 60 ? '0 * * * *' : `*/${Math.floor(interval / 60)} * * * *`;
         if (interval >= 60 && interval % 60 !== 0) return { output: 'For intervals of an hour or more, use a whole number of hours (60, 120, 180, etc.) or provide a cron schedule.' };
+        const hours = interval / 60;
+        schedule = interval < 60 ? `*/${interval} * * * *` : hours === 1 ? '0 * * * *' : hours === 24 ? '0 0 * * *' : `0 */${hours} * * *`;
       }
       if (!schedule) return { output: 'Provide either a cron schedule or interval_minutes.' };
       try { new Cron(schedule, { paused: true, timezone: a.timezone || 'UTC' }); } catch (e: any) { return { output: `Invalid schedule: ${e.message}` }; }
