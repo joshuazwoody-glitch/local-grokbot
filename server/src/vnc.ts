@@ -43,9 +43,11 @@ class ByteQueue {
 
 const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
 
-async function upstreamHandshake(q: ByteQueue, send: (b: Buffer) => void, password: string): Promise<Buffer> {
+async function upstreamHandshake(q: ByteQueue, send: (b: Buffer) => void, password: string, onStage: (stage: string) => void): Promise<Buffer> {
+  onStage('waiting for VNC protocol version');
   await q.read(12); // server ProtocolVersion
   send(Buffer.from('RFB 003.008\n'));
+  onStage('negotiating VNC security');
   const n = (await q.read(1))[0];
   if (n === 0) {
     const len = (await q.read(4)).readUInt32BE();
@@ -56,6 +58,7 @@ async function upstreamHandshake(q: ByteQueue, send: (b: Buffer) => void, passwo
   if (choice < 0) throw new Error(`Unsupported VNC security types: ${types.join(',')}`);
   send(Buffer.from([choice]));
   if (choice === 2) {
+    onStage('authenticating with VNC');
     const challenge = await q.read(16);
     send(vncAuthResponse(password, challenge));
   }
@@ -65,6 +68,7 @@ async function upstreamHandshake(q: ByteQueue, send: (b: Buffer) => void, passwo
     try { const len = (await q.read(4)).readUInt32BE(); reason = (await q.read(len)).toString(); } catch { /* none */ }
     throw new Error(`VNC auth failed ${reason}`);
   }
+  onStage('waiting for VNC desktop information');
   send(Buffer.from([1])); // ClientInit: shared
   const head = await q.read(24); // w,h,pixfmt(16),nameLen
   const nameLen = head.readUInt32BE(20);
@@ -72,7 +76,8 @@ async function upstreamHandshake(q: ByteQueue, send: (b: Buffer) => void, passwo
   return Buffer.concat([head, name]);
 }
 
-async function browserHandshake(q: ByteQueue, send: (b: Buffer) => void, serverInit: Buffer) {
+async function browserHandshake(q: ByteQueue, send: (b: Buffer) => void, serverInit: Buffer, onStage: (stage: string) => void) {
+  onStage('negotiating browser screen handshake');
   send(Buffer.from('RFB 003.008\n'));
   await q.read(12);
   send(Buffer.from([1, 1])); // one security type: None
@@ -165,6 +170,8 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
   const fromUp = new ByteQueue();
   let upstream: WebSocket | null = null;
   let piping = false;
+  let stage = 'resolving Bot desktop';
+  const setStage = (next: string) => { stage = next; };
   const filter = new WatchFilter();
   const closeAll = (code = 1000, reason = '') => {
     try { client.close(code, reason.slice(0, 120)); } catch { /* */ }
@@ -180,12 +187,14 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
   viewerOpened(userId); // keeps the computer awake while someone is watching (see idle.ts)
 
   try {
+    setStage('starting Bot desktop');
     const { computerId, screenId } = await withTimeout(screenFor(userId, botId), 45_000, 'the Bot desktop to start');
     const local = computerId === 'local';
     const password = local ? localDesktopPassword(botId) : (await orgo.vncPassword(computerId)).password;
     const upUrl = local
       ? `ws://127.0.0.1:${Number(screenId)}/websockify`
       : `wss://www.orgo.ai/desktops/${computerId}/ws/websockify?token=${encodeURIComponent(password)}${screenId !== 'default' ? `&screen=${encodeURIComponent(screenId)}` : ''}`;
+    setStage('opening desktop WebSocket');
     upstream = new WebSocket(upUrl, ['binary'], { handshakeTimeout: 12_000 });
     upstream.on('message', (data: Buffer) => {
       if (!piping) return fromUp.push(Buffer.from(data));
@@ -198,8 +207,9 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
       upstream!.once('error', rej);
     }), 15_000, 'the VNC/WebSocket server to accept the connection');
 
-    const serverInit = await withTimeout(upstreamHandshake(fromUp, (b) => upstream!.send(b), password), 15_000, 'the Bot desktop VNC handshake');
-    await withTimeout(browserHandshake(fromClient, (b) => client.send(b), serverInit), 10_000, 'the browser screen handshake');
+    const serverInit = await withTimeout(upstreamHandshake(fromUp, (b) => upstream!.send(b), password, setStage), 15_000, 'the Bot desktop VNC handshake');
+    await withTimeout(browserHandshake(fromClient, (b) => client.send(b), serverInit, setStage), 10_000, 'the browser screen handshake');
+    setStage('relaying framebuffer');
     // Flush anything that arrived during the handshake, then switch to piping.
     piping = true;
     const leftoverUp = fromUp.takeAll();
@@ -210,7 +220,7 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
       if (fwd.length) upstream.send(fwd);
     }
   } catch (e: any) {
-    console.warn('[vnc] relay failed', e?.message ?? e);
+    console.warn(`[vnc] relay failed bot=${botId} mode=${mode} stage=${stage}:`, e?.message ?? e);
     closeAll(1011, String(e?.message ?? e));
   }
 }
