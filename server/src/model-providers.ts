@@ -174,6 +174,10 @@ export function removeModelProviderKey(userId: string, id: string) {
   return db.prepare('DELETE FROM model_provider_keys WHERE user_id=? AND id=?').run(userId,id).changes > 0;
 }
 
+export function setModelProviderKeyEnabled(userId: string, id: string, enabled: boolean) {
+  return db.prepare('UPDATE model_provider_keys SET enabled=?, cooldown_until=CASE WHEN ?=1 THEN NULL ELSE cooldown_until END WHERE user_id=? AND id=?').run(enabled ? 1 : 0, enabled ? 1 : 0, userId, id).changes > 0;
+}
+
 export function markModelProviderKeyResult(userId: string, config: ModelProviderConfig, ok: boolean, status = 0) {
   if (!config.keyId) return;
   if (ok) {
