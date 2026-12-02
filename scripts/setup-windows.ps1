@@ -54,8 +54,7 @@ if (Test-Path ".env") {
     # A blank MODEL_PROVIDER commonly comes from an unfilled .env.example.
     # Default to the already-supported local provider, preserving every other setting.
     $configuredProvider = "ollama"
-    $providerPattern = '(?m)^[ 	]*MODEL_PROVIDER[ 	]*=[ 	]*[^
-]*
+    $providerPattern = '(?m)^[ \t]*MODEL_PROVIDER[ \t]*=[ \t]*[^\r\n]*
 
 $wslCommand = Get-Command "wsl.exe" -ErrorAction SilentlyContinue
 if (-not $wslCommand) {
