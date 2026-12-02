@@ -287,7 +287,8 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
   for (let index = 0; index < providers.length; index++) {
     const provider = providers[index];
     if (signal.aborted) throw new Error('interrupted');
-    const attemptStartSeq = (db.prepare('SELECT COALESCE(MAX(seq),0) AS seq FROM rows WHERE bot_id=?').get(botId) as any).seq as number;
+    const attemptStart = db.prepare('SELECT b.generation, COALESCE(MAX(r.seq),0) AS seq FROM bots b LEFT JOIN rows r ON r.bot_id=b.id AND r.generation=b.generation WHERE b.id=? GROUP BY b.id').get(botId) as { generation: number; seq: number };
+    const attemptStartSeq = attemptStart.seq;
     try {
       // Use xAI's Responses API only when the selected provider/key matches the
       // server's native client. All alternate providers use the compatible adapter.
@@ -368,7 +369,7 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
       if (signal.aborted || error?.name === 'AbortError') throw error;
       lastError = error;
       // Never leave half an answer from a failed provider in the conversation.
-      const rows = db.prepare("SELECT generation, seq, body FROM rows WHERE bot_id=? AND seq>? AND kind='message'").all(botId, attemptStartSeq) as { generation: number; seq: number; body: string }[];
+      const rows = db.prepare("SELECT generation, seq, body FROM rows WHERE bot_id=? AND generation=? AND seq>? AND kind='message'").all(botId, attemptStart.generation, attemptStartSeq) as { generation: number; seq: number; body: string }[];
       for (const row of rows) {
         try {
           const body = JSON.parse(row.body);
