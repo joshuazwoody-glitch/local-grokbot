@@ -176,10 +176,18 @@ export async function browserNavigate(botId: string, address: string) {
   const url = safePageUrl(address);
   const session = await sessionFor(botId);
   await cdp(session, 'Page.enable');
-  await cdp(session, 'Page.navigate', { url });
-  await new Promise((resolve) => setTimeout(resolve, 1200));
-  const page = await evaluate<{ title: string; url: string }>(session, '({title:document.title,url:location.href})');
-  return { ...page, screenshot: await browserScreenshot(botId) };
+  const navigation = await cdp<{ errorText?: string }>(session, 'Page.navigate', { url });
+  if (navigation?.errorText) throw new Error(`Chrome could not navigate to ${url}: ${navigation.errorText}`);
+  await new Promise((resolve) => setTimeout(resolve, 1800));
+  const page = await evaluate<{ title: string; url: string; text: string }>(
+    session,
+    '({title:document.title,url:location.href,text:(document.body?.innerText||"").slice(0,1200)})',
+  );
+  const networkError = page.text.match(/(ERR_[A-Z0-9_]+|This site can.t be reached|DNS_PROBE_[A-Z_]+|Unable to connect|The connection has timed out)/i)?.[0];
+  if (page.url.startsWith('chrome-error://') || networkError) {
+    throw new Error(`Chrome opened its network error page for ${url}: ${networkError ?? page.title}. Run internet_check to diagnose the Bot PC connection.`);
+  }
+  return { title: page.title, url: page.url, screenshot: await browserScreenshot(botId) };
 }
 
 export async function browserRead(botId: string) {
