@@ -109,6 +109,7 @@ async function runTurn(botId: string, trigger: Trigger) {
   const ctx: ToolCtx = { userId, botId, enqueueBotMessage, depth };
   const startSeq = (db.prepare('SELECT COALESCE(MAX(seq),0) AS seq FROM rows WHERE bot_id=?').get(botId) as any).seq as number;
   let completed = false;
+  let turnFailure: string | null = null;
   setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null, startedAt: now() });
 
   try {
@@ -159,6 +160,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     completed = true;
   } catch (e: any) {
     const msg = ctrl.signal.aborted ? 'Stopped.' : `Something went wrong: ${e?.message ?? e}`;
+    turnFailure = msg;
     appendRow(botId, 'notice', { type: 'notice', text: msg, tone: ctrl.signal.aborted ? 'info' : 'error' });
     if (!ctrl.signal.aborted) console.error('[agent]', e);
   } finally {
@@ -167,7 +169,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (!stillPending) setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null });
 
     // Automatically return completed delegated work to its sender.
-    if (completed && !stillPending && trigger.type === 'bot' && trigger.depth < 3) {
+    if ((completed || turnFailure) && !stillPending && trigger.type === 'bot' && trigger.depth < 3) {
       const sender = db.prepare('SELECT id, user_id FROM bots WHERE id=?').get(trigger.fromBotId) as any;
       if (sender && sender.user_id === userId) {
         const last = db.prepare("SELECT body FROM rows WHERE bot_id=? AND seq>? AND kind='message' ORDER BY seq DESC LIMIT 1").get(botId, startSeq) as any;
@@ -178,7 +180,8 @@ async function runTurn(botId: string, trigger: Trigger) {
             if (body.role === 'assistant' && typeof body.text === 'string') report = body.text.trim();
           } catch { /* ignore malformed message rows */ }
         }
-        if (!report) report = 'I finished processing the delegated task, but did not produce a text summary. Please check my latest activity for details.';
+        if (turnFailure) report = `I could not complete the delegated task. ${turnFailure}`;
+        else if (!report) report = 'I finished processing the delegated task, but did not produce a text summary. Please check my latest activity for details.';
         enqueueBotMessage(botId, trigger.fromBotId, `Delegation result from ${bot.name}:\n${report.slice(0, 12000)}`, trigger.depth + 1);
       }
     }
