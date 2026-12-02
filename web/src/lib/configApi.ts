@@ -26,8 +26,8 @@ export interface BotSettingsBundle {
 
 export interface LibraryListing { status: 'ok' | 'asleep' | 'error'; path: string; files: LibraryFile[]; error?: string }
 
-export type ModelProviderId = 'ollama' | 'xai' | 'gemini' | 'openrouter' | 'deepseek';
-export interface ModelProviderSettings { provider: ModelProviderId; model: string; keyConfigured: boolean; providers: { id: ModelProviderId; defaultModel: string }[] }
+export type ModelProviderId = 'ollama' | 'xai' | 'gemini' | 'openrouter' | 'deepseek' | 'openai' | 'groq' | 'cerebras' | 'together' | 'fireworks' | 'mistral' | 'perplexity' | 'deepinfra' | 'novita' | 'siliconflow' | 'hyperbolic' | 'sambanova' | 'nvidia';
+export interface ModelProviderSettings { provider: ModelProviderId; model: string; keyConfigured: boolean; providers: { id: ModelProviderId; defaultModel: string }[]; savedKeys: { id: string; provider: ModelProviderId; model: string; maskedKey: string; enabled: boolean; cooldownUntil: number | null }[] }
 
 export interface UpdateCheck { currentCommit: string; latestCommit: string; updateAvailable: boolean; branch: string; releaseNotes: string; checkedAt: string }
 
@@ -50,6 +50,8 @@ export const configApi = {
   checkUpdates: () => req<UpdateCheck>('GET', '/updates/check'),
   installUpdate: (commit: string) => req<{ ok: true; restarting?: boolean; upToDate?: boolean; latestCommit?: string }>('POST', '/updates/install', { commit }),
   modelProvider: () => req<ModelProviderSettings>('GET', '/model-provider'),
+  addModelProviderKey: (body: { provider: ModelProviderId; model: string; apiKey: string }) => req<{ key: unknown; savedKeys: ModelProviderSettings['savedKeys'] }>('POST', '/model-provider/keys', body),
+  deleteModelProviderKey: (id: string) => req<{ ok: true }>('DELETE', `/model-provider/keys/${id}`),
   saveModelProvider: (body: { provider: ModelProviderId; model: string; apiKey?: string; clearKey?: boolean }) => req<ModelProviderSettings>('PUT', '/model-provider', body),
   testModelProvider: () => req<{ ok: true; provider: ModelProviderId; model: string; reply: string }>('POST', '/model-provider/test'),
   updateBot: (botId: string, p: BotPatch) => req<{ bot: Bot }>('PATCH', `/bots/${botId}`, p),
