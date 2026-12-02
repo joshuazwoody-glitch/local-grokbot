@@ -18,7 +18,7 @@ import path from 'node:path';
 import { homedir } from 'node:os';
 import { browserClick, browserNavigate, browserRead, browserScreenshot, browserType } from '../local-browser.js';
 import { cancelAlarm, createAlarm, createTimer, listAlarms } from '../alarms.js';
-import { localDesktopInternetCheck, localDesktopClick, localDesktopDrag, localDesktopKey, localDesktopOpenBrowser, localDesktopInternetCheck, localDesktopScreenshot, localDesktopScroll, localDesktopShell, localDesktopType, localDesktopWriteFile } from '../local-desktop.js';
+import { localDesktopClick, localDesktopDrag, localDesktopInternetCheck, localDesktopKey, localDesktopOpenBrowser, localDesktopScreenshot, localDesktopScroll, localDesktopShell, localDesktopType, localDesktopWriteFile } from '../local-desktop.js';
 
 export interface ToolCtx {
   userId: string;
