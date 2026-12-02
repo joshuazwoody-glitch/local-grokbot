@@ -5,6 +5,15 @@ Write-Host "Local Grokbot - Windows setup" -ForegroundColor Cyan
 Write-Host "This installs Node.js, Ollama, Google Chrome, offline Whisper dictation, downloads local models, and builds the app."
 Write-Host "No xAI, Orgo, or Composio API keys are required for local chat."
 
+# Stop a previously launched copy before installing this fresh folder. The stop script
+# validates the recorded PID and refuses to terminate an unrelated Windows process.
+$stopScript = Join-Path $PSScriptRoot "stop-windows.ps1"
+if (Test-Path $stopScript) {
+  Write-Host "Checking for an older Local Grokbot server..."
+  & $stopScript
+  if ($LASTEXITCODE -ne 0) { throw "Could not safely stop the previous Local Grokbot server. Resolve that before continuing setup." }
+}
+
 function Find-Command([string]$Name) { return [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
 function Find-Chrome {
   $candidates = @(
