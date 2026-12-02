@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Toolkit } from '@shared/types';
 import { BotAvatarFor } from '../../avatar/BotAvatar';
-import { configApi, type ComputerDetails } from '../../lib/configApi';
+import { configApi, type ComputerDetails, type ModelProviderId } from '../../lib/configApi';
 import { relativeShort } from '../../lib/time';
 import { useConfigUI, type AppSection, type Theme } from '../../configStore';
 import { useStore } from '../../store';
@@ -148,7 +148,11 @@ function GeneralSection() {
   const theme = useConfigUI((s) => s.theme);
   const setTheme = useConfigUI((s) => s.setTheme);
   const [providerSettings, setProviderSettings] = useState<Awaited<ReturnType<typeof configApi.modelProvider>> | null>(null);
-  const [provider, setProvider] = useState<'ollama' | 'xai' | 'gemini' | 'openrouter' | 'deepseek'>('ollama');
+  const [provider, setProvider] = useState<ModelProviderId>('ollama');
+  const [fallbackProvider, setFallbackProvider] = useState<ModelProviderId>('gemini');
+  const [fallbackModel, setFallbackModel] = useState('gemini-2.5-flash');
+  const [fallbackKey, setFallbackKey] = useState('');
+  const [fallbackBusy, setFallbackBusy] = useState(false);
   const [providerModel, setProviderModel] = useState('qwen3:4b');
   const [providerKey, setProviderKey] = useState('');
   const [providerBusy, setProviderBusy] = useState(false);
@@ -174,7 +178,7 @@ function GeneralSection() {
         <div className="cfg-card">
           <label className="cfg-field"><span className="cfg-field__label">Provider</span>
             <select className="text-input" value={provider} onChange={(e) => { const next = e.target.value as typeof provider; setProvider(next); const found = providerSettings?.providers.find((p) => p.id === next); if (found) setProviderModel(found.defaultModel); setProviderNote(null); }}>
-              <option value="ollama">Local · Ollama</option><option value="gemini">Google · Gemini</option><option value="openrouter">OpenRouter · many models</option><option value="deepseek">DeepSeek</option><option value="xai">xAI · Grok</option>
+              {providerSettings?.providers.map((p) => <option key={p.id} value={p.id}>{p.id === 'ollama' ? 'Local · Ollama' : p.id}</option>)}
             </select>
           </label>
           <label className="cfg-field"><span className="cfg-field__label">Model name</span><input className="text-input" value={providerModel} onChange={(e) => setProviderModel(e.target.value)} placeholder="Model identifier" /></label>
@@ -184,7 +188,22 @@ function GeneralSection() {
             <button type="button" className="cfg-btn cfg-btn--secondary" disabled={providerBusy || (provider !== 'ollama' && !providerKey && !(providerSettings?.provider === provider && providerSettings.keyConfigured))} onClick={async () => { setProviderBusy(true); setProviderError(null); setProviderNote(null); try { const v = await configApi.saveModelProvider({ provider, model: providerModel, apiKey: providerKey || undefined }); setProviderSettings(v); setProviderKey(''); const test = await configApi.testModelProvider(); setProviderNote(`Connection successful · ${test.model}`); } catch (e) { setProviderError((e as Error).message); } finally { setProviderBusy(false); } }}>Save & test</button>
           </div>
           {providerNote && <div className="cfg-chip">{providerNote}</div>}{providerError && <div className="cfg-error">{providerError}</div>}
-          <div className="cfg-field__hint">Switching providers affects new model requests. Cloud API usage may cost money. No automatic cloud fallback is enabled.</div>
+          <div className="cfg-field__hint">Switching providers affects new model requests. Cloud API usage may cost money. Fallback uses your saved provider pool when configured.</div>
+        </div>
+      </section>
+      <section className="cfg-section">
+        <div className="cfg-section__label">Automatic fallback provider pool</div>
+        <div className="cfg-field__hint">Add multiple provider accounts. If the selected model hits a temporary error, rate limit, or quota response, Grokbot can try the configured alternatives in order. Each provider still has its own limits and may require billing.</div>
+        <div className="cfg-card">
+          <label className="cfg-field"><span className="cfg-field__label">Provider</span>
+            <select className="text-input" value={fallbackProvider} onChange={(e) => { const id=e.target.value as ModelProviderId; setFallbackProvider(id); setFallbackModel(providerSettings?.providers.find(p=>p.id===id)?.defaultModel ?? ''); }}>
+              {providerSettings?.providers.filter(p=>p.id!=='ollama').map(p=><option key={p.id} value={p.id}>{p.id}</option>)}
+            </select>
+          </label>
+          <label className="cfg-field"><span className="cfg-field__label">Model identifier</span><input className="text-input" value={fallbackModel} onChange={e=>setFallbackModel(e.target.value)} /></label>
+          <label className="cfg-field"><span className="cfg-field__label">API key</span><input className="text-input" type="password" autoComplete="new-password" value={fallbackKey} onChange={e=>setFallbackKey(e.target.value)} placeholder="Stored encrypted; never shown again" /></label>
+          <div className="cfg-editor__actions"><button type="button" className="cfg-btn cfg-btn--primary" disabled={fallbackBusy || fallbackKey.trim().length<8 || !fallbackModel.trim()} onClick={async()=>{setFallbackBusy(true);setProviderError(null);try{const v=await configApi.addModelProviderKey({provider:fallbackProvider,model:fallbackModel,apiKey:fallbackKey});setProviderSettings(p=>p?{...p,savedKeys:v.savedKeys}:p);setFallbackKey('');setProviderNote('Fallback key saved.');}catch(e){setProviderError((e as Error).message);}finally{setFallbackBusy(false);}}}>{fallbackBusy?'Adding…':'Add fallback key'}</button></div>
+          {providerSettings?.savedKeys?.length ? providerSettings.savedKeys.map(k=><div className="cfg-row" key={k.id}><div className="cfg-row__text"><div className="cfg-row__title">{k.provider} · {k.model}</div><div className="cfg-row__sub">{k.maskedKey} · {k.enabled?'Enabled':'Disabled'}</div></div><button type="button" className="cfg-btn cfg-btn--secondary" onClick={async()=>{try{await configApi.deleteModelProviderKey(k.id);setProviderSettings(p=>p?{...p,savedKeys:p.savedKeys.filter(x=>x.id!==k.id)}:p);}catch(e){setProviderError((e as Error).message);}}}>Remove</button></div>) : <div className="cfg-empty cfg-empty--flat">No additional fallback keys saved yet.</div>}
         </div>
       </section>
       <UpdatesSection />
