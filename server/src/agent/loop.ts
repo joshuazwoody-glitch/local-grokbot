@@ -368,11 +368,11 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
       if (signal.aborted || error?.name === 'AbortError') throw error;
       lastError = error;
       // Never leave half an answer from a failed provider in the conversation.
-      const rows = db.prepare("SELECT seq, body FROM rows WHERE bot_id=? AND seq>? AND kind='message'").all(botId, attemptStartSeq) as { seq: number; body: string }[];
+      const rows = db.prepare("SELECT generation, seq, body FROM rows WHERE bot_id=? AND seq>? AND kind='message'").all(botId, attemptStartSeq) as { generation: number; seq: number; body: string }[];
       for (const row of rows) {
         try {
           const body = JSON.parse(row.body);
-          if (body?.role === 'assistant') db.prepare('DELETE FROM rows WHERE bot_id=? AND seq=?').run(botId, row.seq);
+          if (body?.role === 'assistant') db.prepare('DELETE FROM rows WHERE bot_id=? AND generation=? AND seq=?').run(botId, row.generation, row.seq);
         } catch { /* keep malformed rows for diagnostics */ }
       }
       if (!isRetryableProviderError(error) || index === providers.length - 1) throw error;
