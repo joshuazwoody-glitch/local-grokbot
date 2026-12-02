@@ -274,6 +274,30 @@ export async function localDesktopShell(botId: string, command: string, timeoutS
   return { exit_code: match ? Number(match[1]) : 0, output: (match ? output.slice(0, match.index) : output).slice(-20_000) };
 }
 
+export async function localDesktopInternetCheck(botId: string) {
+  // Run both checks as the Bot's own Linux user, not from the Windows host.
+  // This distinguishes WSL DNS failures from outbound HTTPS/TLS failures.
+  const command = [
+    "printf '%s\\n' '--- DNS ---'",
+    "if getent ahosts example.com | head -n 2; then :; else echo DNS_FAILED; fi",
+    "printf '%s\\n' '--- HTTPS ---'",
+    "curl -sSIL --max-time 12 https://example.com -o /dev/null -w 'HTTPS_STATUS=%{http_code}\\n' 2>&1 || echo HTTPS_FAILED",
+  ].join('; ');
+  const output = await asBot(botId, command, 20_000);
+  const dnsOk = !output.includes('DNS_FAILED') && /(?:^|\\n)[0-9a-f:.]+\\s+STREAM\\s+/.test(output);
+  const httpsStatus = Number(output.match(/HTTPS_STATUS=(\\d{3})/)?.[1] ?? 0);
+  const httpsOk = httpsStatus >= 200 && httpsStatus < 400;
+  return {
+    ok: dnsOk && httpsOk,
+    dns: dnsOk ? 'ok' : 'failed',
+    https: httpsOk ? 'ok' : 'failed',
+    httpsStatus: httpsStatus || null,
+    output: output.slice(-4000),
+    hint: !dnsOk ? 'WSL DNS resolution failed. Check WSL networking, VPN/firewall rules, and DNS tunneling.' :
+      !httpsOk ? 'DNS works but outbound HTTPS failed. Check Windows firewall, VPN/proxy settings, and WSL outbound access.' : 'The Bot PC can resolve DNS and reach HTTPS websites.',
+  };
+}
+
 export async function localDesktopOpenBrowser(botId: string, address: string) {
   const url = new URL(address);
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only HTTP and HTTPS pages can be opened on the Bot desktop.');
