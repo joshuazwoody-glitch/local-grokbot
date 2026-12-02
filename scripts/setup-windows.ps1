@@ -46,6 +46,12 @@ function Start-ElevatedSetup {
   $process = Start-Process -FilePath "powershell.exe" -ArgumentList $arguments -Verb RunAs -Wait -PassThru
   exit $process.ExitCode
 }
+$configuredProvider = "ollama"
+if (Test-Path ".env") {
+  $configuredProvider = Get-EnvSetting (Get-Content ".env" -Raw) "MODEL_PROVIDER" "ollama"
+  if ([string]::IsNullOrWhiteSpace($configuredProvider)) { throw "MODEL_PROVIDER is empty in .env. Set it to your selected provider and retry." }
+}
+
 $wslCommand = Get-Command "wsl.exe" -ErrorAction SilentlyContinue
 if (-not $wslCommand) {
   throw "This Windows installation does not provide wsl.exe. Update Windows to a supported Windows 10/11 version, then run this installer again."
@@ -83,13 +89,15 @@ if (-not (Find-Command "node")) { throw "Node.js is not on PATH yet. Reopen Wind
 $nodeVersion = [version]((node -p "process.versions.node").Trim())
 if ($nodeVersion -lt [version]"22.22.3") { throw "Node.js 22.22.3 or newer is required. Found: $(node --version). Update Node.js, then retry." }
 
-if (-not (Find-Command "ollama")) {
-  Write-Host "Installing Ollama..."
-  winget install --exact --id Ollama.Ollama --accept-package-agreements --accept-source-agreements
-  Assert-NativeSuccess "Ollama installation"
-  Refresh-Path
+if ($configuredProvider -eq "ollama") {
+  if (-not (Find-Command "ollama")) {
+    Write-Host "Installing Ollama..."
+    winget install --exact --id Ollama.Ollama --accept-package-agreements --accept-source-agreements
+    Assert-NativeSuccess "Ollama installation"
+    Refresh-Path
+  }
+  if (-not (Find-Command "ollama")) { throw "Ollama is not on PATH yet. Reopen Windows and run setup again." }
 }
-if (-not (Find-Command "ollama")) { throw "Ollama is not on PATH yet. Reopen Windows and run setup again." }
 
 if (-not (Find-Chrome)) {
   Write-Host "Installing Google Chrome for local browser automation..."
@@ -169,34 +177,30 @@ if (-not $whisperReady) {
   throw "Whisper model download failed after $($whisperDelays.Count + 1) attempts. Check that huggingface.co is reachable, then rerun INSTALL LOCAL GROKBOT.bat. Existing downloaded model files will be reused."
 }
 
-$ollamaVersionText = (ollama --version 2>&1 | Out-String)
-$versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\.[0-9]+\.[0-9]+')
-if (-not $versionMatch.Success) { throw "Could not determine the Ollama version. Output: $ollamaVersionText" }
-$ollamaVersion = [version]$versionMatch.Value
-if ($ollamaVersion -lt [version]"0.13.3") {
-  Write-Host "Updating Ollama to 0.13.3 or newer (required for the local Responses API)..."
-  winget upgrade --exact --id Ollama.Ollama --accept-package-agreements --accept-source-agreements
-  Assert-NativeSuccess "Ollama update"
-  Refresh-Path
+if ($configuredProvider -eq "ollama") {
   $ollamaVersionText = (ollama --version 2>&1 | Out-String)
-  $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\.[0-9]+\.[0-9]+')
-  if (-not $versionMatch.Success -or [version]$versionMatch.Value -lt [version]"0.13.3") {
-    throw "Ollama 0.13.3 or newer is required. Update Ollama from its official Windows app, then run setup again."
+  $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\\.[0-9]+\\.[0-9]+')
+  if (-not $versionMatch.Success) { throw "Could not determine the Ollama version. Output: $ollamaVersionText" }
+  $ollamaVersion = [version]$versionMatch.Value
+  if ($ollamaVersion -lt [version]"0.13.3") {
+    Write-Host "Updating Ollama to 0.13.3 or newer (required for the local Responses API)..."
+    winget upgrade --exact --id Ollama.Ollama --accept-package-agreements --accept-source-agreements
+    Assert-NativeSuccess "Ollama update"
+    Refresh-Path
+    $ollamaVersionText = (ollama --version 2>&1 | Out-String)
+    $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\\.[0-9]+\\.[0-9]+')
+    if (-not $versionMatch.Success -or [version]$versionMatch.Value -lt [version]"0.13.3") {
+      throw "Ollama 0.13.3 or newer is required. Update Ollama from its official Windows app, then run setup again."
+    }
   }
+  Write-Host "Ollama CLI found: $ollamaVersionText" -ForegroundColor Green
 }
-
-# Do not infer that Ollama is broken from the absence of a standalone llama-server.exe.
-# Ollama's Windows packaging has changed across releases, and that filename is not a
-# stable public installation contract. Force-reinstalling here can trigger a multi-GB
-# download even when the installed Ollama service and models are healthy. Validate the
-# actual service through its localhost API below instead.
-Write-Host "Ollama CLI found: $ollamaVersionText" -ForegroundColor Green
 
 # Preserve existing settings; validate local-only requirements instead of silently rewriting .env.
 if (Test-Path ".env") {
   $existing = Get-Content ".env" -Raw
   $provider = Get-EnvSetting $existing "MODEL_PROVIDER"
-  if ($provider -ne "ollama") { throw "An existing .env was found, but MODEL_PROVIDER is not ollama. Setup will not overwrite it. Set MODEL_PROVIDER=ollama, then retry." }
+  if ([string]::IsNullOrWhiteSpace($provider)) { throw "MODEL_PROVIDER is empty in .env. Set it to your selected provider and retry." }
   $configuredHost = Get-EnvSetting $existing "HOST" "127.0.0.1"
   if ($configuredHost -notin @("127.0.0.1", "localhost", "::1")) { throw "For safety, local mode requires HOST=127.0.0.1 (or localhost / ::1). Setup will not expose the server to your network." }
   $serverUrl = Get-EnvSetting $existing "SERVER_URL" "http://localhost:8787"
@@ -221,25 +225,30 @@ SERVER_URL=http://localhost:8787
 SESSION_SECRET=$secret
 DEV_LOGIN=1
 "@ | Set-Content -Encoding ascii ".env"
+  $configuredProvider = "ollama"
 }
 
-Write-Host "Starting Ollama (if needed)..."
-try { Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 | Out-Null }
-catch {
-  Start-Process -FilePath "ollama" -ArgumentList "serve" -WindowStyle Hidden
-  $ready = $false
-  for ($i=0; $i -lt 30; $i++) {
-    Start-Sleep -Seconds 2
-    try { Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 | Out-Null; $ready = $true; break } catch {}
+if ($configuredProvider -eq "ollama") {
+  Write-Host "Starting Ollama (if needed)..."
+  try { Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 | Out-Null }
+  catch {
+    Start-Process -FilePath "ollama" -ArgumentList "serve" -WindowStyle Hidden
+    $ready = $false
+    for ($i=0; $i -lt 30; $i++) {
+      Start-Sleep -Seconds 2
+      try { Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 | Out-Null; $ready = $true; break } catch {}
+    }
+    if (-not $ready) { throw "Ollama did not start. Open Ollama from the Start menu and retry." }
   }
-  if (-not $ready) { throw "Ollama did not start. Open Ollama from the Start menu and retry." }
+  $existingEnv = Get-Content ".env" -Raw
+  $ollamaModel = Get-EnvSetting $existingEnv "OLLAMA_MODEL" "qwen3:4b"
+  if ([string]::IsNullOrWhiteSpace($ollamaModel)) { throw "OLLAMA_MODEL is empty in .env. Set it to a valid Ollama model name, then retry." }
+  Write-Host "Downloading configured Ollama model: $ollamaModel (this may take a while)..."
+  ollama pull $ollamaModel
+  Assert-NativeSuccess "Model download ($ollamaModel)"
+} else {
+  Write-Host "Using configured cloud provider '$configuredProvider'; skipping Ollama installation, startup, and model download."
 }
-$existingEnv = Get-Content ".env" -Raw
-$ollamaModel = Get-EnvSetting $existingEnv "OLLAMA_MODEL" "qwen3:4b"
-if ([string]::IsNullOrWhiteSpace($ollamaModel)) { throw "OLLAMA_MODEL is empty in .env. Set it to a valid Ollama model name, then retry." }
-Write-Host "Downloading configured Ollama model: $ollamaModel (this may take a while)..."
-ollama pull $ollamaModel
-Assert-NativeSuccess "Model download ($ollamaModel)"
 Write-Host "Installing project dependencies with npm 11 (the approved prebuilt SQLite binary is used; no C++ build tools are needed)..."
 npx --yes npm@11 --version
 Assert-NativeSuccess "npm 11 bootstrap"
