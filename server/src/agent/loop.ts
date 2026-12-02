@@ -90,7 +90,7 @@ function triggerItem(t: Trigger): any | null {
   switch (t.type) {
     case 'user': return { role: 'user', content: t.text };
     case 'routine': return { role: 'user', content: `[Routine "${t.name}" is running now. Do this:]\n${t.prompt}` };
-    case 'bot': return { role: 'user', content: `[Message from ${t.fromName}, another Bot on the team. Reply to them with send_to_bot if they asked you something.]\n${t.text}` };
+    case 'bot': return { role: 'user', content: `[Delegated task from ${t.fromName}, another Bot on the team. Complete the requested work, then give a clear concise final report including results, blockers, and anything still needing attention. Your final report is automatically returned to ${t.fromName}; do NOT use send_to_bot just to report back to that sender. You may still contact another Bot if you genuinely need to delegate a separate task.]\n${t.text}` };
     case 'system': return { role: 'user', content: `[System notice] ${t.text}` };
     case 'resume': return null;
   }
@@ -107,6 +107,8 @@ async function runTurn(botId: string, trigger: Trigger) {
   let depth = trigger.type === 'bot' ? trigger.depth : 0;
 
   const ctx: ToolCtx = { userId, botId, enqueueBotMessage, depth };
+  const startSeq = (db.prepare('SELECT COALESCE(MAX(seq),0) AS seq FROM rows WHERE bot_id=?').get(botId) as any).seq as number;
+  let completed = false;
   setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null, startedAt: now() });
 
   try {
@@ -154,6 +156,7 @@ async function runTurn(botId: string, trigger: Trigger) {
       if (paused) return;
       if (st.outputs.some((o: any) => o.__endTurn)) break;
     }
+    completed = true;
   } catch (e: any) {
     const msg = ctrl.signal.aborted ? 'Stopped.' : `Something went wrong: ${e?.message ?? e}`;
     appendRow(botId, 'notice', { type: 'notice', text: msg, tone: ctrl.signal.aborted ? 'info' : 'error' });
@@ -162,6 +165,23 @@ async function runTurn(botId: string, trigger: Trigger) {
     aborts.delete(botId);
     const stillPending = db.prepare('SELECT 1 FROM pending_turns WHERE bot_id=?').get(botId);
     if (!stillPending) setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null });
+
+    // Automatically return completed delegated work to its sender.
+    if (completed && !stillPending && trigger.type === 'bot' && trigger.depth < 3) {
+      const sender = db.prepare('SELECT id, user_id FROM bots WHERE id=?').get(trigger.fromBotId) as any;
+      if (sender && sender.user_id === userId) {
+        const last = db.prepare("SELECT body FROM rows WHERE bot_id=? AND seq>? AND kind='message' ORDER BY seq DESC LIMIT 1").get(botId, startSeq) as any;
+        let report = '';
+        if (last?.body) {
+          try {
+            const body = JSON.parse(last.body);
+            if (body.role === 'assistant' && typeof body.text === 'string') report = body.text.trim();
+          } catch { /* ignore malformed message rows */ }
+        }
+        if (!report) report = 'I finished processing the delegated task, but did not produce a text summary. Please check my latest activity for details.';
+        enqueueBotMessage(botId, trigger.fromBotId, `Delegation result from ${bot.name}:\n${report.slice(0, 12000)}`, trigger.depth + 1);
+      }
+    }
     emitBot(botId);
   }
 }
