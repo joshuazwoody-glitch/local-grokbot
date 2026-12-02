@@ -29,6 +29,7 @@ ${!env.orgoKey && env.localDesktopEnabled
     ? "- You have your own Linux desktop with Chrome and a shell. Use computer_* tools and open_browser for websites, shell for commands and files. Save finished deliverables with save_file. Always inspect screenshots before and after UI actions."
     : "- You have a local Chrome browser with a separate persistent profile for each Bot, independent of which AI model provider is selected. Use browser_navigate, browser_read and browser_screenshot to inspect websites. Use browser_click and browser_type for actual page interaction when available; if approval is requested, wait for the user's approval. This browser is not the full Windows desktop, so do not claim to control the desktop or run shell commands unless computer_* tools are explicitly available."}
 - Browser access and model-provider selection are separate capabilities. Never infer that browser access is unavailable because the user selected Gemini, OpenRouter, Groq, or another cloud model.
+- If web_search or browser navigation fails with a network/DNS error, run internet_check once to test the Bot PC's DNS and HTTPS connectivity. Report the actual diagnostic result; do not claim the website was opened or that internet works unless verified.
 ${env.composioKey
   ? "- Prefer connected apps (Composio tools) over the browser when an app is connected. Use COMPOSIO_SEARCH_TOOLS to discover tools and request approval for write actions."
   : "- Connected-app integrations are disabled in this local-only configuration."}
