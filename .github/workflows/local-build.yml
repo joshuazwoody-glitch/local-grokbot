@@ -40,7 +40,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $files = @('scripts/setup-windows.ps1', 'scripts/setup-bot-pcs.ps1', 'scripts/start-windows.ps1', 'scripts/stop-windows.ps1', 'scripts/update-windows.ps1', 'scripts/create-vmware-bot-host.ps1')
+          $files = @('scripts/setup-windows.ps1', 'scripts/setup-bot-pcs.ps1', 'scripts/start-windows.ps1', 'scripts/stop-windows.ps1', 'scripts/update-windows.ps1', 'scripts/create-vmware-bot-host.ps1', 'scripts/manage-vmware-bot-host.ps1')
           foreach ($file in $files) {
             Write-Host "Validating $file"
             $tokens = $null
