@@ -98,7 +98,7 @@ export function getModelProvider(userId: string): ModelProviderConfig {
   // A key already added to the pool can also be selected as the primary key.
   // Keep its id so successful requests clear its cooldown and failures back it off.
   if (!apiKey) {
-    const saved = db.prepare('SELECT id, api_key_enc, base_url FROM model_provider_keys WHERE user_id=? AND provider=? AND enabled=1 ORDER BY priority,created_at LIMIT 1').get(userId, provider) as any;
+    const saved = db.prepare('SELECT id, api_key_enc, base_url FROM model_provider_keys WHERE user_id=? AND provider=? AND enabled=1 AND (cooldown_until IS NULL OR cooldown_until<=?) ORDER BY priority,created_at LIMIT 1').get(userId, provider, now()) as any;
     if (saved) {
       apiKey = decrypt(saved.api_key_enc);
       keyId = saved.id;
@@ -121,14 +121,21 @@ export function getModelProvider(userId: string): ModelProviderConfig {
 
 export function getModelFallbackProviders(userId: string): ModelProviderConfig[] {
   const primary = getModelProvider(userId);
-  const candidates: ModelProviderConfig[] = [primary];
+  const candidates: ModelProviderConfig[] = [];
+  // Do not keep retrying a pool key while its cooldown is active. A saved-key
+  // primary is selected from healthy pool entries by getModelProvider().
+  if (primary.apiKey || primary.provider === 'ollama') candidates.push(primary);
   const saved = db.prepare('SELECT id, provider, model, api_key_enc, base_url FROM model_provider_keys WHERE user_id=? AND enabled=1 AND (cooldown_until IS NULL OR cooldown_until<=?) ORDER BY priority ASC, created_at ASC').all(userId, now()) as any[];
   for (const row of saved) {
     const provider = row.provider as ModelProviderId;
     if (!defaults[provider] || provider === 'ollama') continue;
     const apiKey = decrypt(row.api_key_enc);
     if (!apiKey || (provider === primary.provider && apiKey === primary.apiKey)) continue;
-    candidates.push({ provider, model: row.model || defaults[provider].model, baseURL: providerBaseURL(provider, undefined, row.base_url), apiKey, keyId: row.id });
+    try {
+      candidates.push({ provider, model: row.model || defaults[provider].model, baseURL: providerBaseURL(provider, undefined, row.base_url), apiKey, keyId: row.id });
+    } catch (error) {
+      console.warn('[models] skipping invalid provider endpoint', provider, error);
+    }
   }
   for (const provider of providerIds) {
     if (provider === primary.provider) continue;
