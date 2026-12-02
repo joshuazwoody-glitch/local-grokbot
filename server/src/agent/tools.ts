@@ -253,7 +253,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'internet_check',
-    description: "Check whether your own Bot PC can reach the public internet. Tests DNS resolution and an HTTPS request from inside your Linux desktop, and reports the exact failing layer.",
+    description: "Diagnose internet access separately from the server/browser host and the Bot desktop (WSL2 or Orgo). Tests DNS and HTTPS and reports which side is failing.",
     parameters: obj({}),
     activity: 'reading_web',
     label: 'Checking internet connection',
