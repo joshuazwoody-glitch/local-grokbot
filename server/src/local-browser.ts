@@ -178,11 +178,27 @@ export async function browserNavigate(botId: string, address: string) {
   await cdp(session, 'Page.enable');
   const navigation = await cdp<{ errorText?: string }>(session, 'Page.navigate', { url });
   if (navigation?.errorText) throw new Error(`Chrome could not navigate to ${url}: ${navigation.errorText}`);
-  await new Promise((resolve) => setTimeout(resolve, 1800));
-  const page = await evaluate<{ title: string; url: string; text: string }>(
-    session,
-    '({title:document.title,url:location.href,text:(document.body?.innerText||"").slice(0,1200)})',
-  );
+  // Page.navigate returns before the document has loaded. Poll actual document
+  // state instead of sampling after a fixed delay, which can read a blank/old tab.
+  let page: { title: string; url: string; text: string; readyState: string } | null = null;
+  const deadline = Date.now() + 15_000;
+  let lastError = '';
+  while (Date.now() < deadline) {
+    try {
+      page = await evaluate<{ title: string; url: string; text: string; readyState: string }>(
+        session,
+        '({title:document.title,url:location.href,text:(document.body?.innerText||"").slice(0,1200),readyState:document.readyState})',
+      );
+      if (page.url.startsWith('chrome-error://') || page.readyState === 'complete') break;
+    } catch (error: any) {
+      lastError = String(error?.message ?? error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  if (!page) throw new Error(\`Chrome navigation did not produce a readable page for \${url}. \${lastError}\`);
+  if (page.url === 'about:blank' || page.url === 'chrome://newtab/') {
+    throw new Error(\`Chrome did not leave its blank tab after navigating to \${url}. Check the browser process and network connection.\`);
+  }
   const networkError = page.text.match(/(ERR_[A-Z0-9_]+|This site can.t be reached|DNS_PROBE_[A-Z_]+|Unable to connect|The connection has timed out)/i)?.[0];
   if (page.url.startsWith('chrome-error://') || networkError) {
     throw new Error(`Chrome opened its network error page for ${url}: ${networkError ?? page.title}. Run internet_check to diagnose the Bot PC connection.`);
