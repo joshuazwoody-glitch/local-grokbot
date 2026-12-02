@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import net from 'node:net';
+import { WebSocket } from 'ws';
 import { db, now } from './db.js';
 import { env } from './env.js';
 
@@ -52,13 +53,35 @@ function allocate(botId: string, userId: string) {
   return saved.ws_port;
 }
 
-function isPortOpen(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = net.createConnection({ host: '127.0.0.1', port });
-    socket.setTimeout(700);
-    socket.once('connect', () => { socket.destroy(); resolve(true); });
-    socket.once('error', () => { socket.destroy(); resolve(false); });
-    socket.once('timeout', () => { socket.destroy(); resolve(false); });
+function probeVnc(port: number, timeoutMs = 5_000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/websockify`, ['binary'], { handshakeTimeout: timeoutMs });
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { ws.close(); } catch { /* */ }
+      if (error) reject(error); else resolve();
+    };
+    const timer = setTimeout(() => finish(new Error(`VNC protocol probe timed out on port ${port}`)), timeoutMs);
+    ws.once('open', () => {});
+    ws.once('error', (error) => finish(new Error(`WebSocket probe failed on port ${port}: ${error.message}`)));
+    ws.once('close', (code) => {
+      if (!settled) finish(new Error(`WebSocket closed before VNC handshake (code ${code}) on port ${port}`));
+    });
+    ws.once('message', (data) => {
+      const packet = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
+      const version = packet.subarray(0, 12).toString('ascii');
+      if (packet.length < 12 || !/^RFB \\d{3}\\.\\d{3}\\n$/.test(version)) {
+        finish(new Error(`Port ${port} accepted WebSocket but did not return a valid VNC protocol greeting`));
+        return;
+      }
+      // Complete the first half of the RFB version negotiation to prove the
+      // WebSocket proxy is connected to a real VNC server, not just listening.
+      try { ws.send(Buffer.from('RFB 003.008\\n')); } catch { /* closing below */ }
+      finish();
+    });
   });
 }
 
@@ -68,13 +91,13 @@ function waitForPort(port: number, timeoutMs = 20_000): Promise<void> {
     const attempt = () => {
       const socket = net.createConnection({ host: '127.0.0.1', port });
       socket.setTimeout(800);
-      socket.once('connect', () => { socket.destroy(); resolve(); });
-      socket.once('error', () => { socket.destroy(); retry(); });
-      socket.once('timeout', () => { socket.destroy(); retry(); });
       const retry = () => {
         if (Date.now() - started > timeoutMs) reject(new Error(`The Bot desktop did not open its local screen port ${port}.`));
         else setTimeout(attempt, 500);
       };
+      socket.once('connect', () => { socket.destroy(); resolve(); });
+      socket.once('error', () => { socket.destroy(); retry(); });
+      socket.once('timeout', () => { socket.destroy(); retry(); });
     };
     attempt();
   });
@@ -88,7 +111,7 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
     const port = allocate(botId, userId);
     const display = port - PORT_BASE + 10;
     const cached = ready.get(botId);
-    if (cached && await isPortOpen(port) && await isPortOpen(5900 + display)) return cached;
+    if (cached) { try { await probeVnc(port); return cached; } catch { ready.delete(botId); } }
     const user = linuxUser(botId);
     const password = localDesktopPassword(botId);
     const home = `/home/${user}`;
@@ -107,8 +130,32 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
       `if ! ss -ltn 2>/dev/null | grep -q ':${5900 + display} '; then rm -f /tmp/.X${display}-lock /tmp/.X11-unix/X${display}; tigervncserver :${display} -localhost yes -geometry 1440x900 -depth 24 -SecurityTypes VncAuth -rfbauth "$HOME/.vnc/passwd" -xstartup "$HOME/.vnc/xstartup"; fi`,
       `sleep 2; if ! ss -ltn 2>/dev/null | grep -q ':${port} '; then nohup websockify --heartbeat=30 127.0.0.1:${port} 127.0.0.1:${5900 + display} > "$HOME/.local-grokbot-websockify.log" 2>&1 < /dev/null & echo $! > "$HOME/.local-grokbot-websockify.pid"; fi`,
     ].join(' && ');
-    await runWsl(['-d', DISTRO, '-u', user, '--', 'bash', '-lc', userScript], 45_000);
-    await waitForPort(port);
+    const startDesktop = async () => {
+      await runWsl(['-d', DISTRO, '-u', user, '--', 'bash', '-lc', userScript], 45_000);
+      await waitForPort(port);
+      await probeVnc(port);
+    };
+    try {
+      await startDesktop();
+    } catch (firstError: any) {
+      // A listening TCP port is not enough: it may belong to a stale websockify
+      // process or an unrelated service. Tear down this Bot's managed session and
+      // make one clean restart before returning a failure.
+      console.warn(`[local-desktop] screen health check failed bot=${botId} port=${port}; restarting managed desktop: ${firstError?.message ?? firstError}`);
+      await resetLocalDesktop(botId);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      try {
+        await startDesktop();
+      } catch (secondError: any) {
+        let diagnostics = '';
+        try {
+          diagnostics = await runWsl(['-d', DISTRO, '-u', user, '--', 'bash', '-lc',
+            `echo '--- listeners ---'; ss -ltnp 2>&1 | grep -E ':(${port}|${5900 + display})\\b' || true; echo '--- websockify log ---'; tail -n 40 ${quote(home + '/.local-grokbot-websockify.log')} 2>&1 || true; echo '--- VNC log ---'; for f in "$HOME"/.vnc/*:${display}.log; do [ -f "$f" ] && tail -n 40 "$f"; done`,
+          ], 15_000);
+        } catch (diagnosticError: any) { diagnostics = String(diagnosticError?.message ?? diagnosticError); }
+        throw new Error(`Bot desktop failed its VNC/WebSocket health check after an automatic restart. First attempt: ${firstError?.message ?? firstError}. Restart attempt: ${secondError?.message ?? secondError}. Diagnostics: ${diagnostics.slice(-5000)}`);
+      }
+    }
     db.prepare('UPDATE local_desktops SET updated_at=? WHERE bot_id=?').run(now(), botId);
     const result = { port, display };
     ready.set(botId, result);
@@ -197,7 +244,7 @@ export async function resetLocalDesktop(botId: string) {
   if (!row) return;
   const display = row.ws_port - PORT_BASE + 10;
   const command = [
-    'if [ -f "$HOME/.local-grokbot-websockify.pid" ]; then kill "$(cat "$HOME/.local-grokbot-websockify.pid")" 2>/dev/null || true; rm -f "$HOME/.local-grokbot-websockify.pid"; fi',
+    'if [ -f "$HOME/.local-grokbot-websockify.pid" ]; then p="$(cat "$HOME/.local-grokbot-websockify.pid" 2>/dev/null || true)"; if [ -n "$p" ] && kill -0 "$p" 2>/dev/null && tr "\\0" " " < "/proc/$p/cmdline" | grep -q "[w]ebsockify"; then kill "$p" 2>/dev/null || true; fi; rm -f "$HOME/.local-grokbot-websockify.pid"; fi',
     'pkill -u "$(id -u)" -x chromium 2>/dev/null || true',
     `tigervncserver -kill :${display} >/dev/null 2>&1 || true`,
   ].join('; ');
