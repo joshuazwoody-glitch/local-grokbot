@@ -20,7 +20,7 @@ const defaults: Record<ModelProviderId, { label: string; model: string; baseURL:
   ollama: { label: 'Ollama · local', model: process.env.OLLAMA_MODEL ?? 'qwen3:4b', baseURL: process.env.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434/v1' },
   xai: { label: 'xAI · Grok', model: process.env.XAI_MODEL ?? 'grok-4.7', baseURL: 'https://api.x.ai/v1' },
   gemini: { label: 'Google AI Studio · Gemini', model: 'gemini-2.5-flash', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/' },
-  openrouter: { label: 'OpenRouter', model: 'openai/gpt-4o-mini', baseURL: 'https://openrouter.ai/api/v1' },
+  openrouter: { label: 'OpenRouter · free model router', model: 'openrouter/free', baseURL: 'https://openrouter.ai/api/v1' },
   deepseek: { label: 'DeepSeek', model: 'deepseek-chat', baseURL: 'https://api.deepseek.com' },
   openai: { label: 'OpenAI', model: 'gpt-4o-mini', baseURL: 'https://api.openai.com/v1' },
   groq: { label: 'Groq', model: 'openai/gpt-oss-120b', baseURL: 'https://api.groq.com/openai/v1' },
@@ -214,7 +214,8 @@ export function modelProviderPublic(userId: string) {
 
 export async function testModelProvider(userId: string) {
   const config = getModelProvider(userId);
-  return testConfig(config);
+  try { const result = await testConfig(config); markModelProviderKeyResult(userId,config,true); return result; }
+  catch (error: any) { markModelProviderKeyResult(userId,config,false,Number(error?.status ?? 0)); throw error; }
 }
 export async function testModelProviderKey(userId: string, id: string) {
   const row = db.prepare('SELECT id,provider,model,api_key_enc,base_url FROM model_provider_keys WHERE user_id=? AND id=?').get(userId,id) as any;
