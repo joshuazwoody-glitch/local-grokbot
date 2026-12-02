@@ -53,6 +53,7 @@ export const configApi = {
   addModelProviderKey: (body: { provider: ModelProviderId; model: string; apiKey: string; accountId?: string }) => req<{ key: unknown; savedKeys: ModelProviderSettings['savedKeys'] }>('POST', '/model-provider/keys', body),
   testModelProviderKey: (id: string) => req<{ ok: true; provider: ModelProviderId; model: string; reply: string }>('POST', `/model-provider/keys/${id}/test`),
   deleteModelProviderKey: (id: string) => req<{ ok: true }>('DELETE', `/model-provider/keys/${id}`),
+  setModelProviderKeyEnabled: (id: string, enabled: boolean) => req<{ ok: true; savedKeys: ModelProviderSettings['savedKeys'] }>('PATCH', `/model-provider/keys/${id}`, { enabled }),
   saveModelProvider: (body: { provider: ModelProviderId; model: string; apiKey?: string; clearKey?: boolean; accountId?: string }) => req<ModelProviderSettings>('PUT', '/model-provider', body),
   testModelProvider: () => req<{ ok: true; provider: ModelProviderId; model: string; reply: string }>('POST', '/model-provider/test'),
   updateBot: (botId: string, p: BotPatch) => req<{ bot: Bot }>('PATCH', `/bots/${botId}`, p),
