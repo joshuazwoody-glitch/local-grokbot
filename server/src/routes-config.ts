@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { db, now } from './db.js';
 import { env } from './env.js';
-import { modelProviderPublic, saveModelProvider, testModelProvider, testModelProviderKey, addModelProviderKey, listModelProviderKeys, removeModelProviderKey, isModelProviderId, type ModelProviderId } from './model-providers.js';
+import { modelProviderPublic, saveModelProvider, testModelProvider, testModelProviderKey, addModelProviderKey, listModelProviderKeys, removeModelProviderKey, setModelProviderKeyEnabled, isModelProviderId, type ModelProviderId } from './model-providers.js';
 import './db-config.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
@@ -76,6 +76,7 @@ configApi.get('/model-provider', (c) => c.json(modelProviderPublic(c.get('user')
 configApi.post('/model-provider/keys', async (c) => { const body = await c.req.json().catch(() => ({})) as any; try { if (!isModelProviderId(body.provider)) return c.json({ error: 'Choose a supported provider' }, 400); const key = addModelProviderKey(c.get('user').id, body.provider, String(body.model ?? ''), String(body.apiKey ?? ''), String(body.accountId ?? '')); return c.json({ key, savedKeys: listModelProviderKeys(c.get('user').id) }, 201); } catch (e: any) { return c.json({ error: e?.message ?? 'Could not add provider key' }, 400); } });
 configApi.post('/model-provider/keys/:id/test', async (c) => { try { return c.json(await testModelProviderKey(c.get('user').id, c.req.param('id'))); } catch (e: any) { return c.json({ error: e?.message ?? 'Provider test failed' }, 502); } });
 configApi.delete('/model-provider/keys/:id', (c) => { const ok = removeModelProviderKey(c.get('user').id, c.req.param('id')); return ok ? c.json({ ok: true }) : c.json({ error: 'Provider key not found' }, 404); });
+configApi.patch('/model-provider/keys/:id', async (c) => { const body = await c.req.json().catch(() => ({})) as any; if (typeof body.enabled !== 'boolean') return c.json({ error: 'enabled must be true or false' }, 400); const ok = setModelProviderKeyEnabled(c.get('user').id, c.req.param('id'), body.enabled); return ok ? c.json({ ok: true, savedKeys: listModelProviderKeys(c.get('user').id) }) : c.json({ error: 'Provider key not found' }, 404); });
 
 configApi.put('/model-provider', async (c) => {
   const body = await c.req.json().catch(() => ({})) as any;
