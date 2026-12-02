@@ -37,12 +37,22 @@ export async function ensureLocalDistro() {
   return DISTRO;
 }
 
-function allocate(botId: string, userId: string) {
+function isPortOpen(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host: '127.0.0.1', port });
+    socket.setTimeout(500);
+    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('error', () => { socket.destroy(); resolve(false); });
+    socket.once('timeout', () => { socket.destroy(); resolve(false); });
+  });
+}
+
+async function allocate(botId: string, userId: string) {
   const existing = db.prepare('SELECT ws_port FROM local_desktops WHERE bot_id=? AND user_id=?').get(botId, userId) as { ws_port: number } | undefined;
   if (existing) return existing.ws_port;
   const used = new Set((db.prepare('SELECT ws_port FROM local_desktops').all() as { ws_port: number }[]).map((x) => x.ws_port));
   let port = PORT_BASE;
-  while (used.has(port) && port < PORT_LIMIT) port++;
+  while ((used.has(port) || await isPortOpen(port)) && port < PORT_LIMIT) port++;
   if (port >= PORT_LIMIT) throw new Error('The local desktop port range is full.');
   const bot = db.prepare('SELECT user_id FROM bots WHERE id=?').get(botId) as { user_id: string } | undefined;
   if (!bot || bot.user_id !== userId) throw new Error('Bot not found or not owned by this account.');
@@ -108,10 +118,33 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
   if (existing) return existing;
   const pending = (async () => {
     await ensureLocalDistro();
-    const port = allocate(botId, userId);
-    const display = port - PORT_BASE + 10;
+    let port = await allocate(botId, userId);
+    let display = port - PORT_BASE + 10;
     const cached = ready.get(botId);
-    if (cached) { try { await probeVnc(port); return cached; } catch { ready.delete(botId); } }
+    if (await isPortOpen(port)) {
+      try {
+        await probeVnc(port);
+        const result = { port, display };
+        ready.set(botId, result);
+        return result;
+      } catch {
+        ready.delete(botId);
+        // First stop our own managed services. If the port remains occupied,
+        // another Windows/WSL process owns it; lease a different port instead
+        // of repeatedly trying to bind the same default 20000.
+        await resetLocalDesktop(botId);
+        if (await isPortOpen(port)) {
+          const used = new Set((db.prepare('SELECT ws_port FROM local_desktops WHERE bot_id<>?').all(botId) as { ws_port: number }[]).map((x) => x.ws_port));
+          let replacement = PORT_BASE;
+          while ((used.has(replacement) || await isPortOpen(replacement)) && replacement < PORT_LIMIT) replacement++;
+          if (replacement >= PORT_LIMIT) throw new Error('No free local desktop ports remain after detecting a port conflict.');
+          db.prepare('UPDATE local_desktops SET ws_port=?, updated_at=? WHERE bot_id=? AND user_id=?').run(replacement, now(), botId, userId);
+          port = replacement;
+          display = port - PORT_BASE + 10;
+          console.warn(`[local-desktop] port conflict bot=${botId}; reassigned screen relay to ${port}`);
+        }
+      }
+    }
     const user = linuxUser(botId);
     const password = localDesktopPassword(botId);
     const home = `/home/${user}`;
