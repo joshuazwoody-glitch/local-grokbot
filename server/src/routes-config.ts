@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { db, now } from './db.js';
 import { env } from './env.js';
-import { modelProviderPublic, saveModelProvider, testModelProvider, type ModelProviderId } from './model-providers.js';
+import { modelProviderPublic, saveModelProvider, testModelProvider, addModelProviderKey, listModelProviderKeys, removeModelProviderKey, type ModelProviderId } from './model-providers.js';
 import './db-config.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
@@ -73,6 +73,8 @@ configApi.get('/diagnostics', async (c) => {
 });
 
 configApi.get('/model-provider', (c) => c.json(modelProviderPublic(c.get('user').id)));
+configApi.post('/model-provider/keys', async (c) => { const body = await c.req.json().catch(() => ({})) as any; try { const key = addModelProviderKey(c.get('user').id, body.provider as ModelProviderId, String(body.model ?? ''), String(body.apiKey ?? '')); return c.json({ key, savedKeys: listModelProviderKeys(c.get('user').id) }, 201); } catch (e: any) { return c.json({ error: e?.message ?? 'Could not add provider key' }, 400); } });
+configApi.delete('/model-provider/keys/:id', (c) => { const ok = removeModelProviderKey(c.get('user').id, c.req.param('id')); return ok ? c.json({ ok: true }) : c.json({ error: 'Provider key not found' }, 404); });
 
 configApi.put('/model-provider', async (c) => {
   const body = await c.req.json().catch(() => ({})) as any;
