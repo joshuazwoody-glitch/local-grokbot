@@ -13,6 +13,19 @@ const PORT_LIMIT = 40000;
 const inflight = new Map<string, Promise<{ port: number; display: number }>>();
 const ready = new Map<string, { port: number; display: number }>();
 
+// Port selection includes an async OS-level availability check. Serialize the
+// entire check-and-reserve sequence so two Bots waking at the same time cannot
+// both choose the same first free 20000-series port.
+let portAllocationTail: Promise<void> = Promise.resolve();
+async function withPortAllocationLock<T>(job: () => Promise<T>): Promise<T> {
+  const previous = portAllocationTail;
+  let release!: () => void;
+  portAllocationTail = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try { return await job(); }
+  finally { release(); }
+}
+
 function linuxUser(botId: string) { return `bot_${createHash('sha256').update(botId).digest('hex').slice(0, 12)}`; }
 export function localDesktopPassword(botId: string) {
   // VNC's legacy DES authentication uses at most eight password bytes. This secret never reaches the browser.
@@ -48,19 +61,21 @@ function isPortOpen(port: number): Promise<boolean> {
 }
 
 async function allocate(botId: string, userId: string) {
-  const existing = db.prepare('SELECT ws_port FROM local_desktops WHERE bot_id=? AND user_id=?').get(botId, userId) as { ws_port: number } | undefined;
-  if (existing) return existing.ws_port;
-  const used = new Set((db.prepare('SELECT ws_port FROM local_desktops').all() as { ws_port: number }[]).map((x) => x.ws_port));
-  let port = PORT_BASE;
-  while ((used.has(port) || await isPortOpen(port)) && port < PORT_LIMIT) port++;
-  if (port >= PORT_LIMIT) throw new Error('The local desktop port range is full.');
-  const bot = db.prepare('SELECT user_id FROM bots WHERE id=?').get(botId) as { user_id: string } | undefined;
-  if (!bot || bot.user_id !== userId) throw new Error('Bot not found or not owned by this account.');
-  db.prepare('INSERT OR IGNORE INTO local_desktops(bot_id,user_id,linux_user,ws_port,created_at,updated_at) VALUES (?,?,?,?,?,?)')
-    .run(botId, userId, linuxUser(botId), port, now(), now());
-  const saved = db.prepare('SELECT ws_port FROM local_desktops WHERE bot_id=? AND user_id=?').get(botId, userId) as { ws_port: number } | undefined;
-  if (!saved) throw new Error('Could not allocate a private desktop port for this Bot.');
-  return saved.ws_port;
+  return withPortAllocationLock(async () => {
+    const existing = db.prepare('SELECT ws_port FROM local_desktops WHERE bot_id=? AND user_id=?').get(botId, userId) as { ws_port: number } | undefined;
+    if (existing) return existing.ws_port;
+    const bot = db.prepare('SELECT user_id FROM bots WHERE id=?').get(botId) as { user_id: string } | undefined;
+    if (!bot || bot.user_id !== userId) throw new Error('Bot not found or not owned by this account.');
+    const used = new Set((db.prepare('SELECT ws_port FROM local_desktops').all() as { ws_port: number }[]).map((x) => x.ws_port));
+    let port = PORT_BASE;
+    while ((used.has(port) || await isPortOpen(port)) && port < PORT_LIMIT) port++;
+    if (port >= PORT_LIMIT) throw new Error('The local desktop port range is full.');
+    // INSERT (not INSERT OR IGNORE) makes an unexpected reservation conflict
+    // explicit rather than returning a missing or another Bot's screen record.
+    db.prepare('INSERT INTO local_desktops(bot_id,user_id,linux_user,ws_port,created_at,updated_at) VALUES (?,?,?,?,?,?)')
+      .run(botId, userId, linuxUser(botId), port, now(), now());
+    return port;
+  });
 }
 
 function probeVnc(port: number, timeoutMs = 5_000): Promise<void> {
@@ -133,11 +148,14 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
         // of repeatedly trying to bind the same default 20000.
         await resetLocalDesktop(botId);
         if (await isPortOpen(port)) {
-          const used = new Set((db.prepare('SELECT ws_port FROM local_desktops WHERE bot_id<>?').all(botId) as { ws_port: number }[]).map((x) => x.ws_port));
-          let replacement = PORT_BASE;
-          while ((used.has(replacement) || await isPortOpen(replacement)) && replacement < PORT_LIMIT) replacement++;
-          if (replacement >= PORT_LIMIT) throw new Error('No free local desktop ports remain after detecting a port conflict.');
-          db.prepare('UPDATE local_desktops SET ws_port=?, updated_at=? WHERE bot_id=? AND user_id=?').run(replacement, now(), botId, userId);
+          const replacement = await withPortAllocationLock(async () => {
+            const used = new Set((db.prepare('SELECT ws_port FROM local_desktops WHERE bot_id<>?').all(botId) as { ws_port: number }[]).map((x) => x.ws_port));
+            let candidate = PORT_BASE;
+            while ((used.has(candidate) || await isPortOpen(candidate)) && candidate < PORT_LIMIT) candidate++;
+            if (candidate >= PORT_LIMIT) throw new Error('No free local desktop ports remain after detecting a port conflict.');
+            db.prepare('UPDATE local_desktops SET ws_port=?, updated_at=? WHERE bot_id=? AND user_id=?').run(candidate, now(), botId, userId);
+            return candidate;
+          });
           port = replacement;
           display = port - PORT_BASE + 10;
           console.warn(`[local-desktop] port conflict bot=${botId}; reassigned screen relay to ${port}`);
