@@ -179,7 +179,7 @@ if (-not $whisperReady) {
 
 if ($configuredProvider -eq "ollama") {
   $ollamaVersionText = (ollama --version 2>&1 | Out-String)
-  $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\\.[0-9]+\\.[0-9]+')
+  $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\.[0-9]+\.[0-9]+')
   if (-not $versionMatch.Success) { throw "Could not determine the Ollama version. Output: $ollamaVersionText" }
   $ollamaVersion = [version]$versionMatch.Value
   if ($ollamaVersion -lt [version]"0.13.3") {
@@ -188,7 +188,7 @@ if ($configuredProvider -eq "ollama") {
     Assert-NativeSuccess "Ollama update"
     Refresh-Path
     $ollamaVersionText = (ollama --version 2>&1 | Out-String)
-    $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\\.[0-9]+\\.[0-9]+')
+    $versionMatch = [regex]::Match($ollamaVersionText, '[0-9]+\.[0-9]+\.[0-9]+')
     if (-not $versionMatch.Success -or [version]$versionMatch.Value -lt [version]"0.13.3") {
       throw "Ollama 0.13.3 or newer is required. Update Ollama from its official Windows app, then run setup again."
     }
