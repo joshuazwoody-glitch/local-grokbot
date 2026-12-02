@@ -104,6 +104,7 @@ function UpdatesSection() {
       setLatestVersion(latest.latestCommit.slice(0, 7));
       if (!latest.updateAvailable) {
         setUpdateNote('You’re up to date. No update is needed.');
+        setChecking(false);
         return;
       }
       setChecking(false);
@@ -112,6 +113,7 @@ function UpdatesSection() {
       sessionStorage.setItem('local-grokbot-update-target', latest.latestCommit);
       const result = await configApi.installUpdate(latest.latestCommit);
       if (result.upToDate) {
+        sessionStorage.removeItem('local-grokbot-update-target');
         setUpdateNote('GitHub already has the latest version installed. You’re up to date.');
         setInstalling(false);
         return;
