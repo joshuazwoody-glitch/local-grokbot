@@ -2,7 +2,7 @@ import { db, now } from '../db.js';
 import { env } from '../env.js';
 import { llm } from '../llm.js';
 import OpenAI from 'openai';
-import { getModelFallbackProviders } from '../model-providers.js';
+import { getModelFallbackProviders, type ModelProviderConfig } from '../model-providers.js';
 import { newId, sha256 } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
 import { appendHistory, appendRow, emitBot, getBotRow, getRow, loadHistory, setLive, updateRow } from '../store.js';
@@ -398,7 +398,7 @@ function isRetryableProviderError(error: any): boolean {
   return /rate.?limit|quota exceeded|temporarily unavailable|overloaded|timed? ?out|connection reset|fetch failed/.test(message);
 }
 
-async function callChatCompletions(ctx: ToolCtx, provider: ReturnType<typeof getModelProvider>, input: any[], tools: any[], signal: AbortSignal, historyLength: number): Promise<{ output: any[] }> {
+async function callChatCompletions(ctx: ToolCtx, provider: ModelProviderConfig, input: any[], tools: any[], signal: AbortSignal, historyLength: number): Promise<{ output: any[] }> {
   const { botId } = ctx;
   if (!provider.apiKey) throw new Error(`No API key configured for ${provider.provider}`);
   const client = new OpenAI({ apiKey: provider.apiKey, baseURL: provider.baseURL, timeout: 360_000, maxRetries: 1 });
