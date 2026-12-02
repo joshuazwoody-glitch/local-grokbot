@@ -30,7 +30,7 @@ initRooms();
 const app = new Hono();
 // Cookie auth: reject cross-origin form/text POSTs (JSON requests already need a CORS preflight, which we never allow).
 app.use('/api/*', csrf({ origin: env.trustedOrigins }));
-app.get('/api/health', (c) => c.json({ ok: true, provider: env.modelProvider, model: env.modelName }));
+app.get('/api/health', (c) => c.json({ ok: true, provider: env.modelProvider, model: env.modelName, instanceRoot: path.resolve(process.cwd()) }));
 app.route('/api/checkins', checkinsApi);
 app.route('/api/rooms', roomsApi);
 app.route('/api', api);
