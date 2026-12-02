@@ -120,7 +120,6 @@ export async function ensureLocalDesktop(userId: string, botId: string): Promise
     await ensureLocalDistro();
     let port = await allocate(botId, userId);
     let display = port - PORT_BASE + 10;
-    const cached = ready.get(botId);
     if (await isPortOpen(port)) {
       try {
         await probeVnc(port);
