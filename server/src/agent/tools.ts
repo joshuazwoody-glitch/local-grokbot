@@ -18,7 +18,7 @@ import path from 'node:path';
 import { homedir } from 'node:os';
 import { browserClick, browserNavigate, browserRead, browserScreenshot, browserType } from '../local-browser.js';
 import { cancelAlarm, createAlarm, createTimer, listAlarms } from '../alarms.js';
-import { localDesktopClick, localDesktopDrag, localDesktopKey, localDesktopOpenBrowser, localDesktopInternetCheck, localDesktopScreenshot, localDesktopScroll, localDesktopShell, localDesktopType, localDesktopWriteFile } from '../local-desktop.js';
+import { localDesktopInternetCheck, localDesktopClick, localDesktopDrag, localDesktopKey, localDesktopOpenBrowser, localDesktopInternetCheck, localDesktopScreenshot, localDesktopScroll, localDesktopShell, localDesktopType, localDesktopWriteFile } from '../local-desktop.js';
 
 export interface ToolCtx {
   userId: string;
@@ -106,8 +106,7 @@ async function searchWeb(query: string): Promise<{ title: string; url: string; s
   if (!q) throw new Error('Search query cannot be empty.');
   const failures: string[] = [];
 
-  // Try DuckDuckGo first, but do not make it a single point of failure. Its
-  // HTML markup and bot-protection responses can change without notice.
+  // DuckDuckGo HTML is useful, but its markup and bot checks can change.
   try {
     const response = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), {
       headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LocalGrokbot/1.0)' },
@@ -115,11 +114,11 @@ async function searchWeb(query: string): Promise<{ title: string; url: string; s
     });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const html = await response.text();
-    const blocks = html.match(/<div[^>]+class=["'][^"']*result[^"']*["'][^>]*>[\\s\\S]*?(?=<div[^>]+class=["'][^"']*result[^"']*["']|$)/gi) ?? [];
+    const blocks = html.match(/<div[^>]+class=["'][^"']*result[^"']*["'][^>]*>[\s\S]*?(?=<div[^>]+class=["'][^"']*result[^"']*["']|$)/gi) ?? [];
     const results: { title: string; url: string; snippet: string }[] = [];
     for (const block of blocks) {
-      const anchor = block.match(/<a\\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/i)
-        ?? block.match(/<a\\b[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*result__a[^"']*["'][^>]*>([\\s\\S]*?)<\\/a>/i);
+      const anchor = block.match(/<a\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i)
+        ?? block.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*result__a[^"']*["'][^>]*>([\s\S]*?)<\/a>/i);
       if (!anchor) continue;
       let url: URL;
       try {
@@ -131,9 +130,9 @@ async function searchWeb(query: string): Promise<{ title: string; url: string; s
         }
         if (!['https:', 'http:'].includes(url.protocol)) continue;
       } catch { continue; }
-      const title = decodeHtml(anchor[2].replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim();
-      const snippetMatch = block.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/(?:a|td|div)>/i);
-      const snippet = snippetMatch ? decodeHtml(snippetMatch[1].replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim() : '';
+      const title = decodeHtml(anchor[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+      const snippetMatch = block.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|td|div)>/i);
+      const snippet = snippetMatch ? decodeHtml(snippetMatch[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() : '';
       if (title) results.push({ title: title.slice(0, 300), url: url.toString(), snippet: snippet.slice(0, 700) });
       if (results.length >= 8) break;
     }
@@ -141,8 +140,7 @@ async function searchWeb(query: string): Promise<{ title: string; url: string; s
     failures.push('DuckDuckGo returned no parseable results (possibly a bot-check page)');
   } catch (error: any) { failures.push('DuckDuckGo: ' + String(error?.message ?? error)); }
 
-  // Bing's RSS endpoint is a compact, server-rendered fallback that avoids
-  // depending on DuckDuckGo's HTML class names.
+  // Bing RSS provides a separate endpoint and does not depend on DDG's HTML classes.
   try {
     const response = await fetch('https://www.bing.com/search?format=rss&q=' + encodeURIComponent(q), {
       headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LocalGrokbot/1.0)', 'Accept': 'application/rss+xml, application/xml, text/xml' },
@@ -151,12 +149,12 @@ async function searchWeb(query: string): Promise<{ title: string; url: string; s
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const xml = await response.text();
     const results: { title: string; url: string; snippet: string }[] = [];
-    for (const match of xml.matchAll(/<item(?:\\s[^>]*)?>([\\s\\S]*?)<\\/item>/gi)) {
+    for (const match of xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)) {
       const item = match[1];
-      const field = (name: string) => item.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i'))?.[1] ?? '';
-      const title = decodeHtml(field('title').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').replace(/<[^>]+>/g, ' ')).trim();
-      const rawUrl = decodeHtml(field('link').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').trim());
-      const snippet = decodeHtml(field('description').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim();
+      const field = (name: string) => item.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i'))?.[1] ?? '';
+      const title = decodeHtml(field('title').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]+>/g, ' ')).trim();
+      const rawUrl = decodeHtml(field('link').replace(/<!\[CDATA\[|\]\]>/g, '').trim());
+      const snippet = decodeHtml(field('description').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
       try {
         const url = new URL(rawUrl);
         if (title && ['http:', 'https:'].includes(url.protocol)) results.push({ title: title.slice(0, 300), url: url.toString(), snippet: snippet.slice(0, 700) });
@@ -268,7 +266,8 @@ export const TOOLS: ToolDef[] = [
           "printf '%s\\n' '--- DNS ---'; getent ahosts example.com | head -n 2; printf '%s\\n' '--- HTTPS ---'; curl -sSIL --max-time 12 https://example.com -o /dev/null -w 'HTTPS_STATUS=%{http_code}\\n'",
           20));
         const output = String(result.output ?? '').slice(-4000);
-        return { output: JSON.stringify({ output, exit_code: result.exit_code, ok: result.exit_code === 0 && /HTTPS_STATUS=2\\d\\d/.test(output) }), summary: 'Checked internet from Bot desktop' };
+        const httpsOk = /HTTPS_STATUS=2\d\d/.test(output);
+        return { output: JSON.stringify({ output, exit_code: result.exit_code, ok: result.exit_code === 0 && httpsOk }), summary: 'Checked internet from Bot desktop' };
       }
       throw new Error('A separate Bot PC is not enabled. Enable LOCAL_DESKTOP_ENABLED and install the WSL2 desktop runtime to test Bot-PC internet access.');
     },
