@@ -39,6 +39,19 @@ function envKey(provider: ModelProviderId): string {
   return process.env.DEEPSEEK_API_KEY ?? '';
 }
 
+export function getModelFallbackProviders(userId: string): ModelProviderConfig[] {
+  const primary = getModelProvider(userId);
+  const candidates: ModelProviderConfig[] = [primary];
+  // Only use backup providers whose credentials are already configured.
+  // The selected provider's encrypted key remains the source of truth for it.
+  for (const id of Object.keys(defaults) as ModelProviderId[]) {
+    if (id === primary.provider || id === 'ollama') continue;
+    const apiKey = envKey(id);
+    if (apiKey) candidates.push({ provider: id, model: defaults[id].model, baseURL: defaults[id].baseURL, apiKey });
+  }
+  return candidates;
+}
+
 export function getModelProvider(userId: string): ModelProviderConfig {
   const row = db.prepare('SELECT provider, model, api_key_enc FROM model_provider_settings WHERE user_id=?').get(userId) as any;
   const provider = (row?.provider ?? env.modelProvider) as ModelProviderId;
