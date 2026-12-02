@@ -73,24 +73,33 @@ $server = Start-Process -FilePath "cmd.exe" -ArgumentList @("/d", "/s", "/c", "n
 Set-Content -Path $pidFile -Value $server.Id -Encoding ascii
 
 $ready = $false
-for ($i=0; $i -lt 60; $i++) {
-  if ($server.HasExited) { break }
-  Start-Sleep -Seconds 2
+$deadline = [DateTime]::UtcNow.AddSeconds(180)
+$lastHealthError = ""
+while ([DateTime]::UtcNow -lt $deadline) {
   try {
-    $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 2
+    $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 3
     if ($health.ok) {
       $runningRoot = [string]$health.instanceRoot
       $normalizedRunningRoot = if ($runningRoot) { [System.IO.Path]::GetFullPath($runningRoot).TrimEnd([char[]]@([char]92, [char]47)) } else { "" }
-      if ($normalizedRunningRoot -ine $expectedRoot) { throw "A different Local Grokbot installation answered on port $port. Stop that server and retry." }
-      $ready = $true; break
+      if ($normalizedRunningRoot -ine $expectedRoot) {
+        throw "A different Local Grokbot installation answered on port $port (reported root: '$runningRoot'). Stop that server and retry."
+      }
+      $ready = $true
+      break
     }
-  } catch {}
+  } catch {
+    if ($_.Exception.Message -like "A different Local Grokbot installation*") { throw }
+    $lastHealthError = $_.Exception.Message
+  }
+  Start-Sleep -Seconds 2
 }
 if (-not $ready) {
   $detail = ""
-  if (Test-Path $stderr) { $detail = (Get-Content $stderr -Tail 25 | Out-String) }
-  if (Test-Path $stdout) { $detail += (Get-Content $stdout -Tail 25 | Out-String) }
-  throw ("Local Grokbot did not become ready. Logs: " + $logDir + [Environment]::NewLine + $detail)
+  if (Test-Path $stderr) { $detail = (Get-Content $stderr -Tail 40 | Out-String) }
+  if (Test-Path $stdout) { $detail += (Get-Content $stdout -Tail 40 | Out-String) }
+  $processState = "unknown"
+  try { $server.Refresh(); $processState = if ($server.HasExited) { "launcher process exited with code $($server.ExitCode)" } else { "launcher process is still running" } } catch {}
+  throw ("Local Grokbot did not pass its HTTP health check within 180 seconds. $processState. Last health-check error: $lastHealthError. Logs: " + $logDir + [Environment]::NewLine + $detail)
 }
 
 Write-Host ""
