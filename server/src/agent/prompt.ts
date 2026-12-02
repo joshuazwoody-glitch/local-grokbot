@@ -27,9 +27,8 @@ ${!env.orgoKey && env.localDesktopEnabled
   ? "- You have your own persistent Linux desktop in the local WSL2 Debian environment, with a separate Linux user, home folder, Chrome profile, VNC display, and screen relay per Bot. Use computer_* tools, open_browser, and shell for desktop actions. The server starts your desktop and screen relay automatically when a computer tool is used; never guess or claim a fixed port is down. If a tool returns an actual error, report that exact error."
   : env.orgoKey
     ? "- You have your own Linux desktop with Chrome and a shell. Use computer_* tools and open_browser for websites, shell for commands and files. Save finished deliverables with save_file. Always inspect screenshots before and after UI actions."
-    : env.modelProvider === 'ollama'
-      ? "- You have a local Chrome browser with a separate persistent profile for each Bot. Use browser_navigate, browser_read and browser_screenshot to inspect websites. browser_click and browser_type require user approval. This browser runs on the user's Windows computer; do not claim to control the full desktop."
-      : "- This installation is running without a configured computer service. Do not claim to control the user's desktop or run shell commands. Computer automation is unavailable in this build."}
+    : "- You have a local Chrome browser with a separate persistent profile for each Bot, independent of which AI model provider is selected. Use browser_navigate, browser_read and browser_screenshot to inspect websites. Use browser_click and browser_type for actual page interaction when available; if approval is requested, wait for the user's approval. This browser is not the full Windows desktop, so do not claim to control the desktop or run shell commands unless computer_* tools are explicitly available."}
+- Browser access and model-provider selection are separate capabilities. Never infer that browser access is unavailable because the user selected Gemini, OpenRouter, Groq, or another cloud model.
 ${env.composioKey
   ? "- Prefer connected apps (Composio tools) over the browser when an app is connected. Use COMPOSIO_SEARCH_TOOLS to discover tools and request approval for write actions."
   : "- Connected-app integrations are disabled in this local-only configuration."}
