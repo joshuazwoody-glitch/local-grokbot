@@ -11,7 +11,6 @@ $stopScript = Join-Path $PSScriptRoot "stop-windows.ps1"
 if (Test-Path $stopScript) {
   Write-Host "Checking for an older Local Grokbot server..."
   & $stopScript
-  if ($LASTEXITCODE -ne 0) { throw "Could not safely stop the previous Local Grokbot server. Resolve that before continuing setup." }
 }
 
 function Find-Command([string]$Name) { return [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
