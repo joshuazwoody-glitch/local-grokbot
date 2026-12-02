@@ -284,8 +284,8 @@ export async function localDesktopInternetCheck(botId: string) {
     "curl -sSIL --max-time 12 https://example.com -o /dev/null -w 'HTTPS_STATUS=%{http_code}\\n' 2>&1 || echo HTTPS_FAILED",
   ].join('; ');
   const output = await asBot(botId, command, 20_000);
-  const dnsOk = !output.includes('DNS_FAILED') && /(?:^|\\n)[0-9a-f:.]+\\s+STREAM\\s+/.test(output);
-  const httpsStatus = Number(output.match(/HTTPS_STATUS=(\\d{3})/)?.[1] ?? 0);
+  const dnsOk = !output.includes('DNS_FAILED') && /(?:^|\n)[0-9a-f:.]+\s+STREAM\s+/.test(output);
+  const httpsStatus = Number(output.match(/HTTPS_STATUS=(\d{3})/)?.[1] ?? 0);
   const httpsOk = httpsStatus >= 200 && httpsStatus < 400;
   return {
     ok: dnsOk && httpsOk,
