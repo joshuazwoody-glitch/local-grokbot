@@ -15,6 +15,7 @@ import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { lookup } from 'node:dns/promises';
 import { homedir } from 'node:os';
 import { browserClick, browserNavigate, browserRead, browserScreenshot, browserType } from '../local-browser.js';
 import { cancelAlarm, createAlarm, createTimer, listAlarms } from '../alarms.js';
@@ -257,19 +258,39 @@ export const TOOLS: ToolDef[] = [
     activity: 'reading_web',
     label: 'Checking internet connection',
     impl: async (_a, ctx) => {
-      if (!env.orgoKey && env.localDesktopEnabled) {
-        const result = await localDesktopInternetCheck(ctx.botId);
-        return { output: JSON.stringify(result), summary: result.ok ? 'Bot PC internet connection works' : 'Bot PC internet connection failed' };
+      // Search and managed Chrome run on the server host; each Bot's Linux
+      // desktop runs inside WSL/Orgo. Diagnose both network paths independently.
+      let host: { dns: string; https: string; httpsStatus: number | null; error?: string } = {
+        dns: 'failed', https: 'failed', httpsStatus: null,
+      };
+      try {
+        await lookup('example.com');
+        host.dns = 'ok';
+      } catch (error: any) {
+        host.error = 'DNS: ' + String(error?.message ?? error);
       }
-      if (env.orgoKey) {
+      try {
+        const response = await fetch('https://example.com', { signal: AbortSignal.timeout(10_000) });
+        host.httpsStatus = response.status;
+        host.https = response.ok ? 'ok' : 'failed';
+      } catch (error: any) {
+        host.error = [host.error, 'HTTPS: ' + String(error?.message ?? error)].filter(Boolean).join(' | ');
+      }
+      let desktop: any = { status: 'not-configured' };
+      if (!env.orgoKey && env.localDesktopEnabled) {
+        desktop = await localDesktopInternetCheck(ctx.botId);
+      } else if (env.orgoKey) {
         const result = await onScreen(ctx, (c, s) => orgo.bash(c, s,
           "printf '%s\\n' '--- DNS ---'; getent ahosts example.com | head -n 2; printf '%s\\n' '--- HTTPS ---'; curl -sSIL --max-time 12 https://example.com -o /dev/null -w 'HTTPS_STATUS=%{http_code}\\n'",
           20));
         const output = String(result.output ?? '').slice(-4000);
-        const httpsOk = /HTTPS_STATUS=2\d\d/.test(output);
-        return { output: JSON.stringify({ output, exit_code: result.exit_code, ok: result.exit_code === 0 && httpsOk }), summary: 'Checked internet from Bot desktop' };
+        const httpsStatus = Number(output.match(/HTTPS_STATUS=(\d{3})/)?.[1] ?? 0);
+        desktop = { status: 'checked', dns: /--- DNS ---[\s\S]*?(?:[0-9a-f:.]+\s+STREAM)/i.test(output) ? 'ok' : 'failed', https: httpsStatus >= 200 && httpsStatus < 400 ? 'ok' : 'failed', httpsStatus: httpsStatus || null, output };
       }
-      throw new Error('A separate Bot PC is not enabled. Enable LOCAL_DESKTOP_ENABLED and install the WSL2 desktop runtime to test Bot-PC internet access.');
+      const hostOk = host.dns === 'ok' && host.https === 'ok';
+      const desktopOk = desktop.status === 'not-configured' || desktop.ok === true || (desktop.dns === 'ok' && desktop.https === 'ok');
+      const result = { ok: hostOk && desktopOk, host, botDesktop: desktop };
+      return { output: JSON.stringify(result), summary: result.ok ? 'Internet works from the server and Bot desktop' : 'Internet connection problem detected; see host and Bot desktop diagnostics' };
     },
   },
   {
