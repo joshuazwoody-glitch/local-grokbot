@@ -73,13 +73,13 @@ function probeVnc(port: number, timeoutMs = 5_000): Promise<void> {
     ws.once('message', (data) => {
       const packet = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
       const version = packet.subarray(0, 12).toString('ascii');
-      if (packet.length < 12 || !/^RFB \\d{3}\\.\\d{3}\\n$/.test(version)) {
+      if (packet.length < 12 || !/^RFB \d{3}\.\d{3}\n$/.test(version)) {
         finish(new Error(`Port ${port} accepted WebSocket but did not return a valid VNC protocol greeting`));
         return;
       }
       // Complete the first half of the RFB version negotiation to prove the
       // WebSocket proxy is connected to a real VNC server, not just listening.
-      try { ws.send(Buffer.from('RFB 003.008\\n')); } catch { /* closing below */ }
+      try { ws.send(Buffer.from('RFB 003.008\n')); } catch { /* closing below */ }
       finish();
     });
   });
