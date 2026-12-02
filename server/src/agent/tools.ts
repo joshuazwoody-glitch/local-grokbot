@@ -424,17 +424,26 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_routine',
-    description: 'Create a recurring routine you will run on a schedule. `schedule` is a 5-field cron expression (minute hour day-of-month month day-of-week), e.g. "0 8 * * 1-5" for weekdays at 8:00. `prompt` is the instruction you will follow each time it runs.',
-    parameters: obj({ name: { type: 'string' }, prompt: { type: 'string' }, schedule: { type: 'string' }, timezone: { type: 'string', description: 'IANA timezone, e.g. America/New_York' } }, ['name', 'prompt', 'schedule']),
+    description: 'Create a recurring routine or condition monitor. Supply either schedule (5-field cron) OR interval_minutes (1–1440). For a condition monitor, use interval_minutes (for example 5) and write a prompt that checks a live, trustworthy source each run, compares it with the exact condition, and only alerts the user when it is met. Example: monitor XRP and alert once when its price reaches or exceeds $1. Do not claim the condition happened without checking current data. Routine checks wake the Bot only when due; they do not continuously run between checks.',
+    parameters: obj({ name: { type: 'string' }, prompt: { type: 'string' }, schedule: { type: 'string' }, interval_minutes: { type: 'integer', description: 'Check every N minutes (1–1440). Use this instead of schedule for a simple interval.' }, timezone: { type: 'string', description: 'IANA timezone, e.g. America/New_York' } }, ['name', 'prompt']),
     activity: 'working',
     label: 'Setting up a routine',
     impl: async (a, ctx) => {
-      try { new Cron(a.schedule, { paused: true, timezone: a.timezone || 'UTC' }); } catch (e: any) { return { output: `Invalid schedule: ${e.message}` }; }
+      let schedule = String(a.schedule ?? '').trim();
+      if (a.interval_minutes !== undefined) {
+        const interval = Number(a.interval_minutes);
+        if (!Number.isInteger(interval) || interval < 1 || interval > 1440) return { output: 'interval_minutes must be a whole number from 1 to 1440.' };
+        if (schedule) return { output: 'Supply schedule or interval_minutes, not both.' };
+        schedule = interval < 60 ? `*/${interval} * * * *` : interval === 60 ? '0 * * * *' : `*/${Math.floor(interval / 60)} * * * *`;
+        if (interval >= 60 && interval % 60 !== 0) return { output: 'For intervals of an hour or more, use a whole number of hours (60, 120, 180, etc.) or provide a cron schedule.' };
+      }
+      if (!schedule) return { output: 'Provide either a cron schedule or interval_minutes.' };
+      try { new Cron(schedule, { paused: true, timezone: a.timezone || 'UTC' }); } catch (e: any) { return { output: `Invalid schedule: ${e.message}` }; }
       const id = newId('rt');
-      db.prepare('INSERT INTO routines(id,bot_id,name,prompt,schedule,timezone,enabled,created_at) VALUES (?,?,?,?,?,?,1,?)').run(id, ctx.botId, a.name, a.prompt, a.schedule, a.timezone || 'UTC', now());
+      db.prepare('INSERT INTO routines(id,bot_id,name,prompt,schedule,timezone,enabled,created_at) VALUES (?,?,?,?,?,?,1,?)').run(id, ctx.botId, a.name, a.prompt, schedule, a.timezone || 'UTC', now());
       const r = toRoutine(db.prepare('SELECT * FROM routines WHERE id=?').get(id));
       scheduleRoutine(r);
-      appendRow(ctx.botId, 'event', { type: 'event', event: 'routine-created', text: `Routine created: ${a.name} · ${describeCron(a.schedule)}`, ref: id });
+      appendRow(ctx.botId, 'event', { type: 'event', event: 'routine-created', text: `Routine created: ${a.name} · ${describeCron(schedule)}`, ref: id });
       hub.emit(ctx.userId, { type: 'routines', botId: ctx.botId });
       return { output: JSON.stringify({ ok: true, routine: r }), summary: `Created routine ${a.name}` };
     },
