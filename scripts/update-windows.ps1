@@ -77,13 +77,14 @@ try {
   & (Join-Path $ProjectRoot 'scripts/setup-bot-pcs.ps1')
   if ($LASTEXITCODE -ne 0) { throw 'Bot-owned desktop setup failed.' }
 
+  Write-Host 'Update installed. Starting Local Grokbot again...'
+  & (Join-Path $ProjectRoot 'scripts/start-windows.ps1') -NoOpen
+  if ($LASTEXITCODE -ne 0) { throw 'The updated server did not restart successfully.' }
+  # Record the installed commit only after the launcher has confirmed HTTP readiness.
   $stateDir = Split-Path -Parent $StatePath
   New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
   @{ commit=$LatestCommit; updatedAt=(Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content -Encoding utf8 $StatePath
   if ($moduleMoved -and (Test-Path $oldModules)) { Remove-Item -LiteralPath $oldModules -Recurse -Force; $moduleMoved = $false }
-  Write-Host 'Update installed. Starting Local Grokbot again...'
-  & (Join-Path $ProjectRoot 'scripts/start-windows.ps1') -NoOpen
-  if ($LASTEXITCODE -ne 0) { throw 'The updated server did not restart successfully.' }
   Write-Host 'Update completed successfully.'
 } catch {
   Write-Error $_
