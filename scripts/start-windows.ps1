@@ -11,22 +11,24 @@ function Read-EnvValue([string]$Name, [string]$Default) {
 }
 
 if (-not (Test-Path ".env")) { throw "No .env found. Run INSTALL LOCAL GROKBOT.bat first." }
-if ((Read-EnvValue "MODEL_PROVIDER" "ollama") -ne "ollama") { throw "This launcher requires MODEL_PROVIDER=ollama in .env." }
+
 $hostName = Read-EnvValue "HOST" "127.0.0.1"
 if ($hostName -notin @("127.0.0.1", "localhost", "::1")) { throw "For safety, the local launcher only supports a loopback HOST. Set HOST=127.0.0.1 in .env." }
 $port = [int](Read-EnvValue "PORT" "8787")
 if ($port -lt 1 -or $port -gt 65535) { throw "Invalid PORT in .env." }
 $connectHost = if ($hostName -eq "::1") { "[::1]" } elseif ($hostName -eq "localhost") { "localhost" } else { "127.0.0.1" }
 $baseUrl = "http://${connectHost}:$port"
+ $provider = Read-EnvValue "MODEL_PROVIDER" "ollama"
 $model = Read-EnvValue "OLLAMA_MODEL" "qwen3:4b"
 
-if (-not (Get-Command "ollama" -ErrorAction SilentlyContinue)) { throw "Ollama is not installed. Run INSTALL LOCAL GROKBOT.bat first." }
 if (-not (Test-Path "node_modules")) { throw "Dependencies are missing. Run INSTALL LOCAL GROKBOT.bat first." }
 if (-not (Test-Path "server/dist/index.js")) { Write-Host "Building Local Grokbot..."; npm run build; if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE." } }
 
-Write-Host "Checking the local Ollama service..."
-try { $tags = Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 }
-catch {
+if ($provider -eq "ollama") {
+  if (-not (Get-Command "ollama" -ErrorAction SilentlyContinue)) { throw "Ollama is not installed. Run INSTALL LOCAL GROKBOT.bat first." }
+  Write-Host "Checking the local Ollama service..."
+  try { $tags = Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 }
+  catch {
   Start-Process -FilePath "ollama" -ArgumentList "serve" -WindowStyle Hidden
   $tags = $null
   for ($i=0; $i -lt 30; $i++) {
@@ -35,15 +37,16 @@ catch {
   }
   if (-not $tags) { throw "Ollama did not start. Open Ollama from the Start menu and try again." }
 }
-if (-not ($tags.models | Where-Object { $_.name -eq $model -or $_.model -eq $model })) {
+  if (-not ($tags.models | Where-Object { $_.name -eq $model -or $_.model -eq $model })) {
   Write-Host "Downloading missing model $model (this can take several minutes)..."
   ollama pull $model
   if ($LASTEXITCODE -ne 0) { throw "Could not download model $model. Check your connection and try again." }
 }
+}
 
 try {
   $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 3
-  if ($health.ok -and $health.provider -eq "ollama") {
+  if ($health.ok) {
     Write-Host "Local Grokbot is already running."
     if (-not $NoOpen) { if (-not $NoOpen) { if (-not $NoOpen) { Start-Process $baseUrl } } }
     exit 0
@@ -67,7 +70,7 @@ for ($i=0; $i -lt 60; $i++) {
   Start-Sleep -Seconds 2
   try {
     $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 2
-    if ($health.ok -and $health.provider -eq "ollama") { $ready = $true; break }
+    if ($health.ok) { $ready = $true; break }
   } catch {}
 }
 if (-not $ready) {
