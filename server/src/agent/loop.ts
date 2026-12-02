@@ -2,7 +2,7 @@ import { db, now } from '../db.js';
 import { env } from '../env.js';
 import { llm } from '../llm.js';
 import OpenAI from 'openai';
-import { getModelProvider } from '../model-providers.js';
+import { getModelFallbackProviders } from '../model-providers.js';
 import { newId, sha256 } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
 import { appendHistory, appendRow, emitBot, getBotRow, getRow, loadHistory, setLive, updateRow } from '../store.js';
@@ -278,87 +278,123 @@ async function finishPending(ctx: ToolCtx, st: PendingState, _reason: string) {
 async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promise<{ output: any[] }> {
   const { botId, userId } = ctx;
   const bot = getBotRow(botId);
-  const provider = getModelProvider(userId);
+  const providers = getModelFallbackProviders(userId);
   // Runs inside the bot's serial queue, so compaction can't race a turn.
   const history = await maybeCompact(botId, loadHistory(botId)).catch(() => loadHistory(botId));
-  // The model is only called when no approval is pending, so every orphaned call can be repaired.
   const input = [{ role: 'system', content: await systemPrompt(userId, botId) }, ...pruneImages(repairHistory(history))];
+  let lastError: any;
 
-  const body: any = {
-    model: env.modelName,
-    input,
-    tools,
-    reasoning: { effort: bot.effort ?? 'medium' },
-    store: false,
-    ...(env.modelProvider === 'xai' ? {
-      include: ['reasoning.encrypted_content'],
-      prompt_cache_key: `teammates:${botId}:${bot.generation}`,
-      safety_identifier: sha256(userId).slice(0, 32),
-    } : {}),
-    stream: true,
-  };
+  for (let index = 0; index < providers.length; index++) {
+    const provider = providers[index];
+    if (signal.aborted) throw new Error('interrupted');
+    const attemptStartSeq = (db.prepare('SELECT COALESCE(MAX(seq),0) AS seq FROM rows WHERE bot_id=?').get(botId) as any).seq as number;
+    try {
+      // Use xAI's Responses API only when the selected provider/key matches the
+      // server's native client. All alternate providers use the compatible adapter.
+      if (provider.provider !== env.modelProvider || provider.apiKey !== env.modelApiKey) {
+        return await callChatCompletions(ctx, provider, input, tools, signal, history.length);
+      }
 
-  if (provider.provider !== env.modelProvider || provider.apiKey !== env.modelApiKey) {
-    return callChatCompletions(ctx, provider, input, tools, signal, history.length);
-  }
+      const body: any = {
+        model: provider.model,
+        input,
+        tools,
+        reasoning: { effort: bot.effort ?? 'medium' },
+        store: false,
+        ...(provider.provider === 'xai' ? {
+          include: ['reasoning.encrypted_content'],
+          prompt_cache_key: `teammates:${botId}:${bot.generation}`,
+          safety_identifier: sha256(userId).slice(0, 32),
+        } : {}),
+        stream: true,
+      };
 
-  let stream: any;
-  try {
-    stream = await llm.responses.create(body, { signal });
-  } catch (e: any) {
-    // If a Composio tool schema is rejected, retry with only our own tools.
-    if (e?.status === 400 && tools.length > functionSchemas().length + 2) {
-      console.warn('[agent] 400 with composio tools, retrying without:', e?.message);
-      body.tools = [...functionSchemas()];
-      stream = await llm.responses.create(body, { signal });
-    } else throw e;
-  }
+      let stream: any;
+      try {
+        stream = await llm.responses.create(body, { signal });
+      } catch (e: any) {
+        if (e?.status === 400 && tools.length > functionSchemas().length + 2) {
+          console.warn('[agent] 400 with composio tools, retrying without:', e?.message);
+          body.tools = [...functionSchemas()];
+          stream = await llm.responses.create(body, { signal });
+        } else throw e;
+      }
 
-  let msgSeq: number | null = null;
-  let text = '';
-  let lastFlush = 0;
-  let final: any = null;
-  const flush = (streaming: boolean) => {
-    const b: MessageBody = { type: 'message', role: 'assistant', text, streaming };
-    if (msgSeq === null) msgSeq = appendRow(botId, 'message', b).seq;
-    else updateRow(botId, msgSeq, b);
-    lastFlush = Date.now();
-  };
+      let msgSeq: number | null = null;
+      let text = '';
+      let lastFlush = 0;
+      let final: any = null;
+      const flush = (streaming: boolean) => {
+        const b: MessageBody = { type: 'message', role: 'assistant', text, streaming };
+        if (msgSeq === null) msgSeq = appendRow(botId, 'message', b).seq;
+        else updateRow(botId, msgSeq, b);
+        lastFlush = Date.now();
+      };
 
-  for await (const ev of stream as AsyncIterable<any>) {
-    switch (ev.type) {
-      case 'response.output_text.delta':
-        text += ev.delta;
-        if (msgSeq === null || Date.now() - lastFlush > 120) flush(true);
-        break;
-      case 'response.output_item.added':
-        if (ev.item?.type === 'web_search_call') setLive(botId, { activity: { kind: 'searching_web', since: now() } });
-        if (ev.item?.type === 'x_search_call') setLive(botId, { activity: { kind: 'searching_web', detail: 'X', since: now() } });
-        if (ev.item?.type === 'message') setLive(botId, { activity: { kind: 'working', since: now() } });
-        break;
-      case 'response.output_item.done':
-        if (ev.item?.type === 'message' && msgSeq !== null) {
-          // finalize this message; a later message in the same response gets its own row
-          const citations = (ev.item.content ?? []).flatMap((c: any) => (c.annotations ?? []).filter((a: any) => a.url).map((a: any) => ({ url: a.url, title: a.title })));
-          updateRow(botId, msgSeq, { type: 'message', role: 'assistant', text, streaming: false, citations: citations.length ? citations : undefined });
-          db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
-          msgSeq = null;
-          text = '';
+      for await (const ev of stream as AsyncIterable<any>) {
+        switch (ev.type) {
+          case 'response.output_text.delta':
+            text += ev.delta;
+            if (msgSeq === null || Date.now() - lastFlush > 120) flush(true);
+            break;
+          case 'response.output_item.added':
+            if (ev.item?.type === 'web_search_call') setLive(botId, { activity: { kind: 'searching_web', since: now() } });
+            if (ev.item?.type === 'x_search_call') setLive(botId, { activity: { kind: 'searching_web', detail: 'X', since: now() } });
+            if (ev.item?.type === 'message') setLive(botId, { activity: { kind: 'working', since: now() } });
+            break;
+          case 'response.output_item.done':
+            if (ev.item?.type === 'message' && msgSeq !== null) {
+              const citations = (ev.item.content ?? []).flatMap((part: any) => (part.annotations ?? []).filter((a: any) => a.url).map((a: any) => ({ url: a.url, title: a.title })));
+              updateRow(botId, msgSeq, { type: 'message', role: 'assistant', text, streaming: false, citations: citations.length ? citations : undefined });
+              db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
+              msgSeq = null;
+              text = '';
+            }
+            break;
+          case 'response.completed':
+          case 'response.incomplete':
+            final = ev.response;
+            break;
+          case 'response.failed':
+          case 'error':
+            throw new Error(ev.response?.error?.message ?? ev.message ?? 'model error');
         }
-        break;
-      case 'response.completed':
-      case 'response.incomplete':
-        final = ev.response;
-        break;
-      case 'response.failed':
-      case 'error':
-        throw new Error(ev.response?.error?.message ?? ev.message ?? 'model error');
+      }
+      if (msgSeq !== null) flush(false);
+      if (!final) throw new Error('model stream ended without a response');
+      if (final.usage?.input_tokens) noteUsage(botId, final.usage.input_tokens, history.length);
+      return { output: final.output ?? [] };
+    } catch (error: any) {
+      if (signal.aborted || error?.name === 'AbortError') throw error;
+      lastError = error;
+      // Never leave half an answer from a failed provider in the conversation.
+      const rows = db.prepare("SELECT seq, body FROM rows WHERE bot_id=? AND seq>? AND kind='message'").all(botId, attemptStartSeq) as { seq: number; body: string }[];
+      for (const row of rows) {
+        try {
+          const body = JSON.parse(row.body);
+          if (body?.role === 'assistant') db.prepare('DELETE FROM rows WHERE bot_id=? AND seq=?').run(botId, row.seq);
+        } catch { /* keep malformed rows for diagnostics */ }
+      }
+      if (!isRetryableProviderError(error) || index === providers.length - 1) throw error;
+      const next = providers[index + 1];
+      console.warn(`[agent] provider ${provider.provider} failed; switching to ${next.provider}: ${error?.message ?? error}`);
+      setLive(botId, { activity: { kind: 'working', detail: `Switching to ${next.provider}`, since: now() } });
     }
   }
-  if (msgSeq !== null) flush(false);
-  if (!final) throw new Error('model stream ended without a response');
-  if (final.usage?.input_tokens) noteUsage(botId, final.usage.input_tokens, history.length);
-  return { output: final.output ?? [] };
+  throw lastError ?? new Error('No configured model provider is available.');
+}
+
+function isRetryableProviderError(error: any): boolean {
+  const status = Number(error?.status ?? error?.statusCode ?? error?.response?.status ?? 0);
+  if ([408, 409, 425, 429, 500, 502, 503, 504].includes(status)) return true;
+  // A bad key should not stop the conversation if another provider is configured.
+  if (status === 401 || status === 403) return true;
+  const code = String(error?.code ?? error?.cause?.code ?? '');
+  if (['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT'].includes(code)) return true;
+  const name = String(error?.name ?? '');
+  if (['APIConnectionError', 'APIConnectionTimeoutError', 'RateLimitError', 'InternalServerError'].includes(name)) return true;
+  const message = String(error?.message ?? '').toLowerCase();
+  return /rate.?limit|quota exceeded|temporarily unavailable|overloaded|timed? ?out|connection reset|fetch failed/.test(message);
 }
 
 async function callChatCompletions(ctx: ToolCtx, provider: ReturnType<typeof getModelProvider>, input: any[], tools: any[], signal: AbortSignal, historyLength: number): Promise<{ output: any[] }> {
