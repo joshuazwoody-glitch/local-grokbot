@@ -40,6 +40,10 @@ Each user's Bots share one Orgo VM, with up to four separate Bot desktops active
 
 A guided Windows setup is available on the development branch. Download the [branch ZIP](https://github.com/joshuazwoody-glitch/local-grokbot/archive/refs/heads/feature/local-windows-runtime.zip), extract it, and double-click **INSTALL LOCAL GROKBOT.bat**. See [docs/LOCAL_WINDOWS.md](docs/LOCAL_WINDOWS.md) for exact steps and limitations. This milestone runs text chat and offline composer dictation locally with Ollama and Whisper, plus local Chrome browser navigation and page inspection. One-shot alarms and timers can notify the owning Bot's chat while the local app is running. Opening Chrome, navigation, clicks, and text entry require approval. Full desktop control and the live computer viewer, realtime voice calls, and connected-app integrations are not local yet. See [the Grok Bot feature-parity audit](docs/GROK_BOT_FEATURE_PARITY.md) for the complete local capability and limitation list.
 
+## Open-source agent roadmap and local VM status
+
+See [the upstream feature plan](docs/OPEN_SOURCE_AGENT_FEATURE_PLAN.md) for the Rakazo, Hermes Agent, and OpenClaw feature audit, what this branch already implements, and what remains. VMware currently has an experimental VM creation/lifecycle helper only; WSL2 is still the active desktop backend until guest provisioning and the screen/control relay pass end-to-end tests. See [VMware setup and limitations](docs/VMWARE_BOT_HOST.md).
+
 ## Quick start
 
 ### 1. Get the project
