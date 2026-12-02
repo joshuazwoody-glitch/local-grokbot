@@ -39,3 +39,7 @@ CREATE TABLE IF NOT EXISTS compactions (
 `);
 
 export const configSchemaReady = true;
+
+
+db.exec('CREATE TABLE IF NOT EXISTS model_provider_keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, model TEXT NOT NULL, api_key_enc TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, priority INTEGER NOT NULL DEFAULT 100, failures INTEGER NOT NULL DEFAULT 0, cooldown_until INTEGER, created_at INTEGER NOT NULL)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_model_provider_keys_user ON model_provider_keys(user_id, enabled, priority, created_at)');
