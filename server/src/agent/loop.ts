@@ -395,7 +395,7 @@ async function callChatCompletions(ctx: ToolCtx, provider: ReturnType<typeof get
       const index = Number(tc.index ?? 0);
       const cur = toolCalls.get(index) ?? { id: '', name: '', arguments: '' };
       if (tc.id) cur.id = tc.id;
-      if (tc.function?.name) cur.name += tc.function.name;
+      if (typeof tc.function?.name === 'string' && tc.function.name) cur.name = mergeStreamedToolName(cur.name, tc.function.name);
       if (tc.function?.arguments) cur.arguments += tc.function.arguments;
       if (tc.extra_content) cur.extra_content = { ...(cur.extra_content ?? {}), ...tc.extra_content };
       toolCalls.set(index, cur);
@@ -457,6 +457,27 @@ function responsesInputToChat(input: any[]): any[] {
 }
 
 // ---------- misc ----------
+
+/**
+ * Providers differ in how they stream tool names: some send deltas, while
+ * others repeat the full/cumulative name in later chunks. Merge both forms
+ * without turning e.g. repeated `send_to_bot` chunks into a bogus tool name.
+ */
+function mergeStreamedToolName(current: string, incoming: string): string {
+  if (!incoming) return current;
+  if (!current) return incoming;
+  if (incoming === current || current.endsWith(incoming)) return current;
+  if (incoming.startsWith(current)) return incoming;
+  if (current.startsWith(incoming)) return current;
+  // Handle providers that resend an overlapping suffix as the next delta.
+  const maxOverlap = Math.min(current.length, incoming.length);
+  for (let overlap = maxOverlap; overlap > 0; overlap--) {
+    if (current.endsWith(incoming.slice(0, overlap))) {
+      return current + incoming.slice(overlap);
+    }
+  }
+  return current + incoming;
+}
 
 function safeParse(s: string) {
   try { return JSON.parse(s); } catch { return undefined; }
