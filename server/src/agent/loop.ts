@@ -2,7 +2,7 @@ import { db, now } from '../db.js';
 import { env } from '../env.js';
 import { llm } from '../llm.js';
 import OpenAI from 'openai';
-import { getModelFallbackProviders, type ModelProviderConfig } from '../model-providers.js';
+import { getModelFallbackProviders, markModelProviderKeyResult, type ModelProviderConfig } from '../model-providers.js';
 import { newId, sha256 } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
 import { appendHistory, appendRow, emitBot, getBotRow, getRow, loadHistory, setLive, updateRow } from '../store.js';
@@ -293,7 +293,9 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
       // Use xAI's Responses API only when the selected provider/key matches the
       // server's native client. All alternate providers use the compatible adapter.
       if (provider.provider !== env.modelProvider || provider.apiKey !== env.modelApiKey) {
-        return await callChatCompletions(ctx, provider, input, tools, signal, history.length);
+        const compatibleResult = await callChatCompletions(ctx, provider, input, tools, signal, history.length);
+        markModelProviderKeyResult(userId, provider, true);
+        return compatibleResult;
       }
 
       const body: any = {
@@ -364,10 +366,12 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
       if (msgSeq !== null) flush(false);
       if (!final) throw new Error('model stream ended without a response');
       if (final.usage?.input_tokens) noteUsage(botId, final.usage.input_tokens, history.length);
+      markModelProviderKeyResult(userId, provider, true);
       return { output: final.output ?? [] };
     } catch (error: any) {
       if (signal.aborted || error?.name === 'AbortError') throw error;
       lastError = error;
+      markModelProviderKeyResult(userId, provider, false, Number(error?.status ?? error?.statusCode ?? error?.response?.status ?? 0));
       // Never leave half an answer from a failed provider in the conversation.
       const rows = db.prepare("SELECT generation, seq, body FROM rows WHERE bot_id=? AND generation=? AND seq>? AND kind='message'").all(botId, attemptStart.generation, attemptStartSeq) as { generation: number; seq: number; body: string }[];
       for (const row of rows) {
@@ -388,6 +392,10 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
 function isRetryableProviderError(error: any): boolean {
   const status = Number(error?.status ?? error?.statusCode ?? error?.response?.status ?? 0);
   if ([408, 409, 425, 429, 500, 502, 503, 504].includes(status)) return true;
+  if ([400, 404, 422].includes(status)) {
+    const detail = String(error?.message ?? '').toLowerCase();
+    if (/model|tool|function|unsupported|not found|invalid/.test(detail)) return true;
+  }
   // A bad key should not stop the conversation if another provider is configured.
   if (status === 401 || status === 403) return true;
   const code = String(error?.code ?? error?.cause?.code ?? '');
