@@ -54,8 +54,19 @@ if (Test-Path ".env") {
     # A blank MODEL_PROVIDER commonly comes from an unfilled .env.example.
     # Default to the already-supported local provider, preserving every other setting.
     $configuredProvider = "ollama"
-    $providerPattern = '(?m)^[ \t]*MODEL_PROVIDER[ \t]*=[ \t]*[^\r\n]*
-
+    $lines = $envContent -split "\r?\n"
+    $providerLineFound = $false
+    for ($lineIndex = 0; $lineIndex -lt $lines.Count; $lineIndex++) {
+      if ($lines[$lineIndex] -match '^[ \t]*MODEL_PROVIDER[ \t]*=') {
+        $lines[$lineIndex] = 'MODEL_PROVIDER=ollama'
+        $providerLineFound = $true
+      }
+    }
+    if (-not $providerLineFound) { $lines += 'MODEL_PROVIDER=ollama' }
+    Set-Content -Path ".env" -Value ($lines -join [Environment]::NewLine) -Encoding ascii
+    Write-Host "MODEL_PROVIDER was blank; defaulted it to ollama in .env. You can change providers later in Local Grokbot settings." -ForegroundColor Yellow
+  }
+}
 $wslCommand = Get-Command "wsl.exe" -ErrorAction SilentlyContinue
 if (-not $wslCommand) {
   throw "This Windows installation does not provide wsl.exe. Update Windows to a supported Windows 10/11 version, then run this installer again."
