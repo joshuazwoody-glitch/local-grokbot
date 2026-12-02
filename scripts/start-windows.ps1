@@ -44,7 +44,7 @@ if ($provider -eq "ollama") {
 }
 }
 
-$expectedRoot = [System.IO.Path]::GetFullPath($ProjectRoot).TrimEnd([char[]]@([char]92, [char]47))
+$expectedRoot = [System.IO.Path]::GetFullPath((Join-Path $ProjectRoot "server")).TrimEnd([char[]]@([char]92, [char]47))
 try {
   $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 3
   if ($health.ok) {
