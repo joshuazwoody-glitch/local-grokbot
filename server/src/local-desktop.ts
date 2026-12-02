@@ -279,7 +279,7 @@ export async function localDesktopInternetCheck(botId: string) {
   // This distinguishes WSL DNS failures from outbound HTTPS/TLS failures.
   const command = [
     "printf '%s\\n' '--- DNS ---'",
-    "if getent ahosts example.com | head -n 2; then :; else echo DNS_FAILED; fi",
+    "if getent ahosts example.com > /tmp/local-grokbot-dns-check.txt 2>/dev/null && [ -s /tmp/local-grokbot-dns-check.txt ]; then head -n 2 /tmp/local-grokbot-dns-check.txt; else echo DNS_FAILED; fi",
     "printf '%s\\n' '--- HTTPS ---'",
     "curl -sSIL --max-time 12 https://example.com -o /dev/null -w 'HTTPS_STATUS=%{http_code}\\n' 2>&1 || echo HTTPS_FAILED",
   ].join('; ');
