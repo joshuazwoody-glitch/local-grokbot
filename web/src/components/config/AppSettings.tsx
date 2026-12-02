@@ -149,7 +149,7 @@ function UpdatesSection() {
             {checking ? 'Checking GitHub…' : installing ? 'Installing update…' : 'Check for updates'}
           </button>
         </div>
-        <div className="cfg-field__hint">Installed version: {installedVersion ? `v${installedVersion}` : 'Checking…'}</div>
+        <div className="cfg-field__hint">Current version: {installedVersion ? `v${installedVersion}` : 'Checking…'}</div>
         {latestVersion && <div className="cfg-field__hint">Latest GitHub version: v{latestVersion}</div>}
         {updateNote && <div className="cfg-field__hint" role="status">{updateNote}</div>}
         {updateError && <div className="cfg-error cfg-error--inset" role="alert">{updateError}</div>}
