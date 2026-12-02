@@ -92,17 +92,18 @@ export function getModelProvider(userId: string): ModelProviderConfig {
   const provider = (row?.provider ?? env.modelProvider) as ModelProviderId;
   const preset = defaults[provider] ?? defaults.xai;
   let apiKey = decrypt(row?.api_key_enc ?? '') || envKey(provider);
-  let baseURL = provider === 'cloudflare' ? providerBaseURL(provider, process.env.CLOUDFLARE_ACCOUNT_ID, row?.base_url) : preset.baseURL;
+  let baseURL = preset.baseURL;
   // When a user selects a provider they've already added to the fallback pool,
   // use its first enabled key as the primary key rather than asking them to paste it twice.
   if (!apiKey) {
-    const saved = db.prepare('SELECT api_key_enc, base_url, model FROM model_provider_keys WHERE user_id=? AND provider=? AND enabled=1 ORDER BY priority,created_at LIMIT 1').get(userId, provider) as any;
+    const saved = db.prepare('SELECT id, api_key_enc, base_url, model FROM model_provider_keys WHERE user_id=? AND provider=? AND enabled=1 ORDER BY priority,created_at LIMIT 1').get(userId, provider) as any;
     if (saved) {
       apiKey = decrypt(saved.api_key_enc);
-      if (saved.model && !row?.model) return { provider, model: saved.model, baseURL: providerBaseURL(provider, undefined, saved.base_url), apiKey };
+      if (saved.model && !row?.model) return { provider, model: saved.model, baseURL: providerBaseURL(provider, undefined, saved.base_url), apiKey, keyId: saved.id };
       if (provider === 'cloudflare') baseURL = providerBaseURL(provider, undefined, saved.base_url);
     }
   }
+  if (provider === 'cloudflare') baseURL = providerBaseURL(provider, process.env.CLOUDFLARE_ACCOUNT_ID, row?.base_url);
   return { provider, model: row?.model || (provider === env.modelProvider ? env.modelName : preset.model), baseURL, apiKey };
 }
 
@@ -118,7 +119,7 @@ export function getModelFallbackProviders(userId: string): ModelProviderConfig[]
     candidates.push({ provider, model: row.model || defaults[provider].model, baseURL: providerBaseURL(provider, undefined, row.base_url), apiKey, keyId: row.id });
   }
   for (const provider of providerIds) {
-    if (provider === primary.provider || provider === 'ollama') continue;
+    if (provider === primary.provider) continue;
     const apiKey = envKey(provider);
     if (apiKey) {
       let baseURL = defaults[provider].baseURL;
