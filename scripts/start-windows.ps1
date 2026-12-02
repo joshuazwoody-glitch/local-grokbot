@@ -18,7 +18,7 @@ $port = [int](Read-EnvValue "PORT" "8787")
 if ($port -lt 1 -or $port -gt 65535) { throw "Invalid PORT in .env." }
 $connectHost = if ($hostName -eq "::1") { "[::1]" } elseif ($hostName -eq "localhost") { "localhost" } else { "127.0.0.1" }
 $baseUrl = "http://${connectHost}:$port"
- $provider = Read-EnvValue "MODEL_PROVIDER" "ollama"
+$provider = Read-EnvValue "MODEL_PROVIDER" "ollama"
 $model = Read-EnvValue "OLLAMA_MODEL" "qwen3:4b"
 
 if (-not (Test-Path "node_modules")) { throw "Dependencies are missing. Run INSTALL LOCAL GROKBOT.bat first." }
@@ -44,14 +44,22 @@ if ($provider -eq "ollama") {
 }
 }
 
+$expectedRoot = [System.IO.Path]::GetFullPath($ProjectRoot).TrimEnd([char[]]@([char]92, [char]47))
 try {
   $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 3
   if ($health.ok) {
-    Write-Host "Local Grokbot is already running."
-    if (-not $NoOpen) { if (-not $NoOpen) { if (-not $NoOpen) { Start-Process $baseUrl } } }
+    $runningRoot = [string]$health.instanceRoot
+    $normalizedRunningRoot = if ($runningRoot) { [System.IO.Path]::GetFullPath($runningRoot).TrimEnd([char[]]@([char]92, [char]47)) } else { "" }
+    if ($normalizedRunningRoot -ine $expectedRoot) {
+      throw "Another Local Grokbot installation is already using port $port. This launcher will not connect to the other folder's data. Stop the old server first, or restart Windows if its old folder has already been deleted, then run START LOCAL GROKBOT.bat again."
+    }
+    Write-Host "This installation of Local Grokbot is already running."
+    if (-not $NoOpen) { Start-Process $baseUrl }
     exit 0
   }
-} catch {}
+} catch {
+  if ($_.Exception.Message -like "Another Local Grokbot installation*") { throw }
+}
 
 $logDir = Join-Path $env:LOCALAPPDATA "LocalGrokbot\logs"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -70,7 +78,12 @@ for ($i=0; $i -lt 60; $i++) {
   Start-Sleep -Seconds 2
   try {
     $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 2
-    if ($health.ok) { $ready = $true; break }
+    if ($health.ok) {
+      $runningRoot = [string]$health.instanceRoot
+      $normalizedRunningRoot = if ($runningRoot) { [System.IO.Path]::GetFullPath($runningRoot).TrimEnd([char[]]@([char]92, [char]47)) } else { "" }
+      if ($normalizedRunningRoot -ine $expectedRoot) { throw "A different Local Grokbot installation answered on port $port. Stop that server and retry." }
+      $ready = $true; break
+    }
   } catch {}
 }
 if (-not $ready) {
