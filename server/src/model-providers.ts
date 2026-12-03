@@ -66,6 +66,8 @@ function decrypt(value: string): string {
 
 function envKey(provider: ModelProviderId): string {
   if (provider === 'xai') return env.xaiKey;
+  // Google AI Studio documents GEMINI_API_KEY; also accept Google's common GOOGLE_API_KEY alias.
+  if (provider === 'gemini') return process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY ?? '';
   if (provider === 'ollama') return 'ollama';
   const names: Partial<Record<ModelProviderId, string>> = {
     gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY', deepseek: 'DEEPSEEK_API_KEY',
