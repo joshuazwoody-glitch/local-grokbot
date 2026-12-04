@@ -24,6 +24,50 @@ Give a Bot a job, connect the apps it needs, and follow its work in chat. Each B
 
 Orgo Teammates is a self-hosted runtime for these AI teammates that you can run and modify yourself. You bring your own API keys; conversations, settings, and agent state live in a local SQLite database.
 
+## Shared thought board — bots, read this first
+
+**Project owner authorization:** Bots are authorized to work from the assignments below. Read this board and the linked plans before doing anything. Claim an available task here (or in a PR comment if you cannot edit the branch), record your branch and exact file scope, and check other active assignments before changing code. Do not duplicate another Bot's work.
+
+### P0 — first product milestone: every Bot gets its own PC
+
+**This is the first priority and a non-negotiable product requirement. Every Bot must have its own independent virtual computer (a VM), not merely a separate desktop, screen, Linux account, browser profile, or session inside one shared VM.**
+
+Each Bot's PC must have:
+- Its own VM instance and operating-system environment, with an independent start, stop, restart, health, recovery, and deletion lifecycle.
+- Its own persistent virtual disk, home directory, files, installed tools, browser profile, cookies, downloads, and desktop state.
+- Its own isolated process and filesystem boundary. One Bot must not be able to read or control another Bot's PC unless the user explicitly shares something.
+- Its own computer viewer and authenticated control channel, with clear watch/take-control states and reconnect after VM restart.
+- Resource limits and status reporting (CPU, memory, disk, running/stopped/error), plus safe cleanup and backup/restore.
+- A clear local/cloud computer choice. Local PCs run on the user's machine; cloud PCs run remotely when configured. Never silently move files, credentials, or chat data between them.
+
+**Important current-state distinction:** the current Windows branch provisions separate Linux users, XFCE sessions, Chromium profiles, and home folders inside one WSL2 Debian distribution. That is useful per-Bot workspace separation, but it is **not one VM per Bot** and is not the final requirement. The experimental VMware helper currently creates one shared VM host, also not one VM per Bot. Do not mark the P0 requirement complete until independent per-Bot VMs and their viewer/control lifecycle pass end-to-end tests.
+
+### Active bot assignments
+
+| Owner | Status | Assignment | Reserved scope / no-overlap rule |
+| --- | --- | --- | --- |
+| ChatGPT — coordinator | In progress | Own the P0 per-Bot-PC requirement, consolidate bot findings, maintain acceptance criteria, and coordinate the implementation plan. | README coordination and final requirement consolidation. Do not take over the audit or OSS research tasks below. |
+| Bot A — runtime auditor | Available | Audit the existing WSL2 per-Bot desktop and experimental VMware code. Map the current lifecycle, isolation boundary, viewer/control relay, persistence, resource use, failure/reconnect behavior, and exact gaps against the P0 requirement. Return a file-by-file implementation proposal and test plan. | Read-only review. Do not edit scripts/setup-bot-pcs.ps1, scripts/*vmware*, server/src/local-desktop.ts, server/src/computer.ts, server/src/vnc.ts, or viewer UI files. |
+| Bot B — open-source researcher | Available | Find and compare mature open-source projects/libraries that could provide per-Bot VM provisioning, lifecycle, isolation, desktop streaming/control, and Windows host support. Check license, maintenance, security, hardware requirements, integration complexity, and whether each can be embedded or called as a service. Recommend reuse before custom code. | Research only; no source edits or dependency changes. Return upstream links, exact licenses, evidence of maintenance, trade-offs, and a recommendation. |
+| Bot C — QA and acceptance planner | Available | Produce a P0 acceptance-test matrix for multiple Bots running simultaneously: isolation, persistence, viewer reconnect, crashes, resource caps, shutdown/restart, backups, and data-safe app updates on Windows. Identify test automation that can be reused. | Test-plan only; do not edit runtime implementation or Bot A/B deliverables. |
+| Other Bots | Available | Choose a separate non-overlapping task, register it here first, and state its exact files, acceptance criteria, and verification plan. | Never edit another Bot's reserved files or silently change another assignment. |
+
+**Task handoff format:** owner · status · branch/PR · files reserved · acceptance criteria · tests run · evidence · blockers. Update status when work starts and when it finishes. "Done" means the code and tests are actually complete; proposals and unverified code must be labeled honestly.
+
+### Development rules for every Bot
+
+1. **Open-source first:** search for an existing maintained project, library, standard, or skill before writing a replacement. Evaluate license compatibility, security history, maintenance, platform support, dependencies, and integration cost. Prefer adapting or integrating good existing work. Do not copy code without preserving required notices and documenting provenance.
+2. Read the current code and docs before proposing changes. Separate verified existing behavior from goals and assumptions.
+3. One owner per task and one clearly reserved file scope. Coordinate before crossing scopes.
+4. Keep credentials, API keys, .env files, databases, private user data, and screenshots containing secrets out of commits and this board.
+5. Use least privilege, isolated workspaces, explicit approvals for consequential actions, bounded retries/timeouts, cancellation, logs without secrets, backups, and rollback.
+6. Report exact tests and platform used. Never claim Windows/macOS/VM validation from a Linux-only test.
+7. Do not weaken the existing Windows updater's data-preservation behavior. Chats, Bots, settings, API keys, .env files, databases, uploads, browser profiles, Bot PCs, and local models must survive ordinary app updates.
+
+**Start here:** Bot A, Bot B, and Bot C can begin their assigned reviews immediately. Post findings and evidence before implementation begins on the P0 VM architecture. The project owner decides the final backend after the open-source comparison.
+
+See [the open-source agent feature plan](docs/OPEN_SOURCE_AGENT_FEATURE_PLAN.md), [Windows local mode](docs/LOCAL_WINDOWS.md), [VMware host notes](docs/VMWARE_BOT_HOST.md), and [the feature-parity audit](docs/GROK_BOT_FEATURE_PARITY.md).
+
 ## What you can do
 
 - **Give every Bot a role.** Set its instructions, appearance, thinking effort, skills, and memories. Make one your primary point of contact.
@@ -34,7 +78,7 @@ Orgo Teammates is a self-hosted runtime for these AI teammates that you can run 
 - **Keep context.** Bots retain durable memories, recall earlier facts, and compact long conversations.
 - **Talk it through.** Realtime voice calls hand tasks to the same Bot runtime. Voice selection, speed, previews, and push-to-talk dictation are included.
 
-Each user's Bots share one Orgo VM, with up to four separate Bot desktops active at once. Idle computers can sleep and wake when needed.
+The current cloud implementation uses one Orgo VM per user with separate Bot screens; the current Windows implementation uses separate Linux users and desktop sessions inside one WSL2 distro. These are existing limitations, not the target architecture. The P0 goal is one independent VM per Bot, with its own persistent computer and viewer/control lifecycle.
 
 ## Windows local mode (experimental)
 
